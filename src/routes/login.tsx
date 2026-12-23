@@ -157,29 +157,30 @@ function LoginPage() {
               Email
               <input className="field mt-1" type="email" value={email} onChange={(event) => setEmail(event.target.value)} autoComplete="email" placeholder="you@example.com" required />
             </label>
-            <label className="block text-sm font-semibold">
+            <label className="block text-sm font-semibold" htmlFor="grove-password">
               Password
-              <span className="relative mt-1 block">
-                <input
-                  className="field pr-12"
-                  type={showPassword ? "text" : "password"}
-                  minLength={8}
-                  value={password}
-                  onChange={(event) => setPassword(event.target.value)}
-                  autoComplete={mode === "up" ? "new-password" : "current-password"}
-                  placeholder={mode === "up" ? "At least 8 characters" : "Your password"}
-                  required
-                />
-                <button
-                  type="button"
-                  className="btn-quiet absolute top-1/2 right-1 -translate-y-1/2"
-                  aria-label={showPassword ? "Hide password" : "Show password"}
-                  onClick={() => setShowPassword((value) => !value)}
-                >
-                  {showPassword ? <EyeOff className="size-4" /> : <Eye className="size-4" />}
-                </button>
-              </span>
             </label>
+            <span className="relative mt-1 block">
+              <input
+                id="grove-password"
+                className="field pr-12"
+                type={showPassword ? "text" : "password"}
+                minLength={8}
+                value={password}
+                onChange={(event) => setPassword(event.target.value)}
+                autoComplete={mode === "up" ? "new-password" : "current-password"}
+                placeholder={mode === "up" ? "At least 8 characters" : "Your password"}
+                required
+              />
+              <button
+                type="button"
+                className="btn-quiet absolute top-1/2 right-1 -translate-y-1/2"
+                aria-label={showPassword ? "Hide password" : "Show password"}
+                onClick={() => setShowPassword((value) => !value)}
+              >
+                {showPassword ? <EyeOff className="size-4" /> : <Eye className="size-4" />}
+              </button>
+            </span>
             {mode === "up" ? (
               <label className="block text-sm font-semibold">
                 Confirm password
