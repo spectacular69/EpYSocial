@@ -1,6 +1,7 @@
 /* Network-first for pages so an installed £pY Social PWA picks up a new deploy
    without being uninstalled. Static files are still fetched from the network.
-   explore-discovery: All reads the shared public grove. */
+   auth-callback: Google and X return here as a top-level GET. The browser must
+   handle that response itself so the session cookie survives the redirect. */
 self.addEventListener("install", () => {
   self.skipWaiting();
 });
@@ -15,6 +16,7 @@ self.addEventListener("fetch", (event) => {
   const url = new URL(request.url);
   if (url.origin !== self.location.origin) return;
   if (request.mode !== "navigate") return;
+  if (url.pathname.startsWith("/api/auth") || url.pathname.startsWith("/auth/")) return;
   event.respondWith(fetch(request).catch(() => caches.match("/")));
 });
 
