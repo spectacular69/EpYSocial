@@ -103,6 +103,8 @@ export type Thread = {
   lastBody: string;
   lastAt: string | null;
   unread: number;
+  peerSeenAt?: string | null;
+  peerTyping?: boolean;
   peer: {
     userId: string;
     username: string;
@@ -121,6 +123,13 @@ export type ChatMessage = {
   senderName: string;
   senderUsername: string;
   senderAvatar: string | null;
+  replyTo: string | null;
+  replyBody: string | null;
+  attachmentUrl: string | null;
+  attachmentKind: string;
+  attachmentName: string;
+  deliveredAt: string | null;
+  reactions: { emoji: string; count: number; mine: boolean }[];
 };
 
 export type Notice = {

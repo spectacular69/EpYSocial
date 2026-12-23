@@ -9,6 +9,7 @@ import {
   type TimePrefs,
   type TimeSection,
 } from "@/lib/social/time";
+import { isTyping } from "@/lib/social/chat";
 import type {
   AiTurn,
   ChatMessage,
@@ -37,6 +38,11 @@ function fail(message: string): never {
 function text(value: unknown, max: number) {
   if (typeof value !== "string") return "";
   return value.trim().slice(0, max);
+}
+
+function payload(value: unknown, max: number) {
+  if (typeof value !== "string") return "";
+  return value.length > max ? value.slice(0, max) : value;
 }
 
 function boolish(value: unknown) {
@@ -1661,6 +1667,7 @@ export const listThreads = createServerFn({ method: "GET" })
   .middleware([authMiddleware])
   .handler(async ({ context }): Promise<Thread[]> => {
     const sql = await ready(context.userId);
+    await sql`update conversation_members set last_seen_at = now() where user_id = ${context.userId}`;
     const rows = await sql.query<{
       id: string;
       title: string;
@@ -1670,7 +1677,15 @@ export const listThreads = createServerFn({ method: "GET" })
       unread: number;
     }>(
       `select c.id, c.title, c.is_group,
-              (select body from messages m where m.conversation_id = c.id order by created_at desc limit 1) as last_body,
+              (select case
+                 when coalesce(body, '') <> '' then body
+                 when attachment_kind = 'image' then 'Photo'
+                 when attachment_kind = 'video' then 'Video'
+                 when attachment_kind = 'audio' then 'Voice note'
+                 when attachment_kind = 'file' then 'File'
+                 else ''
+               end
+               from messages m where m.conversation_id = c.id order by created_at desc limit 1) as last_body,
               (select created_at::text from messages m where m.conversation_id = c.id order by created_at desc limit 1) as last_at,
               (select count(*)::int from messages m
                 where m.conversation_id = c.id and m.sender_id <> $1
@@ -1688,8 +1703,11 @@ export const listThreads = createServerFn({ method: "GET" })
         username: string;
         display_name: string;
         avatar_url: string;
+        last_seen_at: string | null;
+        typing_at: string | null;
       }>(
-        `select pr.user_id, pr.username, pr.display_name, coalesce(pr.avatar_url,'') as avatar_url
+        `select pr.user_id, pr.username, pr.display_name, coalesce(pr.avatar_url,'') as avatar_url,
+                cm.last_seen_at::text as last_seen_at, cm.typing_at::text as typing_at
          from conversation_members cm join profiles pr on pr.user_id = cm.user_id
          where cm.conversation_id = $1 and cm.user_id <> $2 limit 1`,
         [row.id, context.userId],
@@ -1702,6 +1720,8 @@ export const listThreads = createServerFn({ method: "GET" })
         lastBody: row.last_body ?? "",
         lastAt: row.last_at,
         unread: num(row.unread),
+        peerSeenAt: peer?.last_seen_at ?? null,
+        peerTyping: isTyping(peer?.typing_at),
         peer: peer
           ? {
               userId: peer.user_id,
@@ -1748,67 +1768,191 @@ export const openThread = createServerFn({ method: "POST" })
 
 export const listMessages = createServerFn({ method: "POST" })
   .middleware([authMiddleware])
-  .validator((input: { id: string }) => ({ id: text(input?.id, 80) }))
-  .handler(async ({ context, data }): Promise<ChatMessage[]> => {
+  .validator((input: { id: string; before?: string }) => ({
+    id: text(input?.id, 80),
+    before: text(input?.before, 80),
+  }))
+  .handler(async ({ context, data }) => {
     const sql = await ready(context.userId);
     await memberOf(sql, data.id, context.userId);
-    await sql`
-      update conversation_members set last_read_at = now()
+    await sql`update conversation_members set last_seen_at = now() where conversation_id = ${data.id} and user_id = ${context.userId}`;
+    const prior = await sql<{ last_read_at: string | null }>`
+      select last_read_at::text as last_read_at from conversation_members
       where conversation_id = ${data.id} and user_id = ${context.userId}
     `;
+    await sql`
+      update messages set delivered_at = now()
+      where conversation_id = ${data.id} and sender_id <> ${context.userId} and delivered_at is null
+    `;
+    if (!data.before) {
+      await sql`
+        update conversation_members set last_read_at = now()
+        where conversation_id = ${data.id} and user_id = ${context.userId}
+      `;
+    }
     const rows = await sql.query<{
       id: string;
       sender_id: string;
       body: string;
       created_at: string;
+      reply_to: string | null;
+      reply_body: string | null;
+      attachment_url: string;
+      attachment_kind: string;
+      attachment_name: string;
+      delivered_at: string | null;
       display_name: string;
       username: string;
       avatar_url: string;
     }>(
-      `select m.id, m.sender_id, m.body, m.created_at::text as created_at,
+      `select m.id, m.sender_id, m.body, m.created_at::text as created_at, m.reply_to, r.body as reply_body,
+              coalesce(m.attachment_url, '') as attachment_url, coalesce(m.attachment_kind, '') as attachment_kind,
+              coalesce(m.attachment_name, '') as attachment_name, m.delivered_at::text as delivered_at,
               pr.display_name, pr.username, coalesce(pr.avatar_url,'') as avatar_url
        from (
-         select * from messages where conversation_id = $1 order by created_at desc limit 80
+         select * from messages
+         where conversation_id = $1
+           and ($2::text is null or created_at < $2::timestamptz)
+         order by created_at desc
+         limit 40
        ) m
        join profiles pr on pr.user_id = m.sender_id
+       left join messages r on r.id = m.reply_to
        order by m.created_at asc`,
-      [data.id],
+      [data.id, data.before || null],
     );
-    return rows.map((row) => ({
-      id: row.id,
-      conversationId: data.id,
-      senderId: row.sender_id,
-      body: row.body,
-      createdAt: str(row.created_at),
-      mine: row.sender_id === context.userId,
-      senderName: row.display_name,
-      senderUsername: row.username,
-      senderAvatar: emptyToNull(row.avatar_url),
-    }));
+    const ids = rows.map((row) => row.id);
+    const reactionRows = ids.length
+      ? await sql.query<{ message_id: string; emoji: string; user_id: string }>(
+          `select message_id, emoji, user_id from message_reactions where message_id = any($1::text[])`,
+          [ids],
+        )
+      : [];
+    const peer = await sql.query<{
+      user_id: string;
+      username: string;
+      display_name: string;
+      avatar_url: string;
+      last_seen_at: string | null;
+      typing_at: string | null;
+      last_read_at: string | null;
+    }>(
+      `select pr.user_id, pr.username, pr.display_name, coalesce(pr.avatar_url,'') as avatar_url,
+              cm.last_seen_at::text as last_seen_at, cm.typing_at::text as typing_at, cm.last_read_at::text as last_read_at
+       from conversation_members cm join profiles pr on pr.user_id = cm.user_id
+       where cm.conversation_id = $1 and cm.user_id <> $2 limit 1`,
+      [data.id, context.userId],
+    );
+    const peerRow = peer[0];
+    const lastRead = prior[0]?.last_read_at ?? null;
+    const firstUnread = data.before
+      ? null
+      : rows.find((row) => row.sender_id !== context.userId && (!lastRead || Date.parse(row.created_at) > Date.parse(lastRead)))?.id ?? null;
+    return {
+      messages: rows.map((row) => ({
+        id: row.id,
+        conversationId: data.id,
+        senderId: row.sender_id,
+        body: row.body,
+        createdAt: str(row.created_at),
+        mine: row.sender_id === context.userId,
+        senderName: row.display_name,
+        senderUsername: row.username,
+        senderAvatar: emptyToNull(row.avatar_url),
+        replyTo: row.reply_to,
+        replyBody: row.reply_body,
+        attachmentUrl: emptyToNull(row.attachment_url),
+        attachmentKind: row.attachment_kind || "",
+        attachmentName: row.attachment_name || "",
+        deliveredAt: row.delivered_at,
+        reactions: groupReactions(reactionRows.filter((item) => item.message_id === row.id), context.userId),
+      })),
+      hasOlder: rows.length === 40,
+      firstUnreadId: firstUnread,
+      peerSeenAt: peerRow?.last_seen_at ?? null,
+      peerTyping: isTyping(peerRow?.typing_at),
+      peerReadAt: peerRow?.last_read_at ?? null,
+      peer: peerRow
+        ? {
+            userId: peerRow.user_id,
+            username: peerRow.username,
+            displayName: peerRow.display_name,
+            avatarUrl: emptyToNull(peerRow.avatar_url),
+          }
+        : null,
+    };
   });
+
+function groupReactions(rows: { emoji: string; user_id: string }[], userId: string) {
+  const map = new Map<string, { emoji: string; count: number; mine: boolean }>();
+  for (const row of rows) {
+    const current = map.get(row.emoji) ?? { emoji: row.emoji, count: 0, mine: false };
+    current.count += 1;
+    if (row.user_id === userId) current.mine = true;
+    map.set(row.emoji, current);
+  }
+  return [...map.values()];
+}
+
+function attachmentOf(input: { url?: string; kind?: string; name?: string }) {
+  const kind = text(input?.kind, 20);
+  const url = typeof input?.url === "string" ? input.url : "";
+  const name = text(input?.name, 120);
+  if (!url) return { url: "", kind: "", name: "" };
+  if (!["image", "video", "audio", "file"].includes(kind)) fail("That attachment isn't supported.");
+  if (!url.startsWith("data:")) fail("Attach a file from this device.");
+  if (url.length > 1_600_000) fail("That file is too heavy. Try a smaller one.");
+  if (kind === "image" && !url.startsWith("data:image/")) fail("Use an image file.");
+  if (kind === "video" && !url.startsWith("data:video/")) fail("Use a video file.");
+  if (kind === "audio" && !url.startsWith("data:audio/")) fail("Use an audio recording.");
+  return { url, kind, name };
+}
 
 export const sendMessage = createServerFn({ method: "POST" })
   .middleware([authMiddleware])
-  .validator((input: { id: string; body: string }) => {
+  .validator((input: { id: string; body?: string; replyTo?: string; attachmentUrl?: string; attachmentKind?: string; attachmentName?: string; clientId?: string }) => {
     const body = text(input?.body, 2000);
-    if (!body) fail("Write a message first.");
-    return { id: text(input?.id, 80), body };
+    const attachment = attachmentOf({
+      url: input?.attachmentUrl,
+      kind: input?.attachmentKind,
+      name: input?.attachmentName,
+    });
+    if (!body && !attachment.url) fail("Write a message first.");
+    return {
+      id: text(input?.id, 80),
+      body,
+      replyTo: text(input?.replyTo, 80),
+      attachment,
+      clientId: text(input?.clientId, 80),
+    };
   })
   .handler(async ({ context, data }) => {
     const sql = await ready(context.userId);
     await memberOf(sql, data.id, context.userId);
+    if (data.replyTo) {
+      const reply = await sql<{ id: string }>`select id from messages where id = ${data.replyTo} and conversation_id = ${data.id}`;
+      if (!reply.length) fail("That reply isn't in this conversation.");
+    }
     const messageId = id();
     await sql`
-      insert into messages (id, conversation_id, sender_id, body)
-      values (${messageId}, ${data.id}, ${context.userId}, ${data.body})
+      insert into messages (id, conversation_id, sender_id, body, reply_to, attachment_url, attachment_kind, attachment_name)
+      values (
+        ${messageId}, ${data.id}, ${context.userId}, ${data.body}, ${data.replyTo || null},
+        ${data.attachment.url}, ${data.attachment.kind}, ${data.attachment.name}
+      )
     `;
+    await sql`
+      update conversation_members set typing_at = null
+      where conversation_id = ${data.id} and user_id = ${context.userId}
+    `;
+    const preview = data.body || (data.attachment.kind === "audio" ? "Voice note" : "Sent an attachment");
     const others = await sql<{ user_id: string }>`
       select user_id from conversation_members where conversation_id = ${data.id} and user_id <> ${context.userId}
     `;
     for (const other of others) {
-      await notify(sql, other.user_id, context.userId, "message", data.id, data.body);
+      await notify(sql, other.user_id, context.userId, "message", data.id, preview);
     }
-    return { id: messageId };
+    return { id: messageId, clientId: data.clientId };
   });
 
 export const deleteMessage = createServerFn({ method: "POST" })
@@ -1822,6 +1966,181 @@ export const deleteMessage = createServerFn({ method: "POST" })
     if (!rows.length) fail("You can only remove your own messages.");
     return { ok: true as const };
   });
+
+export const reactToMessage = createServerFn({ method: "POST" })
+  .middleware([authMiddleware])
+  .validator((input: { id: string; emoji: string }) => {
+    const emoji = text(input?.emoji, 8);
+    if (!emoji) fail("Choose a reaction.");
+    return { id: text(input?.id, 80), emoji };
+  })
+  .handler(async ({ context, data }) => {
+    const sql = await ready(context.userId);
+    const rows = await sql<{ conversation_id: string }>`select conversation_id from messages where id = ${data.id}`;
+    const conversationId = rows[0]?.conversation_id;
+    if (!conversationId) fail("That message is gone.");
+    await memberOf(sql, conversationId, context.userId);
+    const existing = await sql<{ emoji: string }>`
+      select emoji from message_reactions where message_id = ${data.id} and user_id = ${context.userId} and emoji = ${data.emoji}
+    `;
+    if (existing.length) {
+      await sql`delete from message_reactions where message_id = ${data.id} and user_id = ${context.userId} and emoji = ${data.emoji}`;
+    } else {
+      await sql`insert into message_reactions (message_id, user_id, emoji) values (${data.id}, ${context.userId}, ${data.emoji})`;
+    }
+    return { ok: true as const };
+  });
+
+export const setTyping = createServerFn({ method: "POST" })
+  .middleware([authMiddleware])
+  .validator((input: { id: string; on: boolean }) => ({ id: text(input?.id, 80), on: Boolean(input?.on) }))
+  .handler(async ({ context, data }) => {
+    const sql = await ready(context.userId);
+    await memberOf(sql, data.id, context.userId);
+    await sql`
+      update conversation_members
+      set typing_at = case when ${data.on} then now() else null end
+      where conversation_id = ${data.id} and user_id = ${context.userId}
+    `;
+    return { ok: true as const };
+  });
+
+export const pollCall = createServerFn({ method: "POST" })
+  .middleware([authMiddleware])
+  .validator((input: { conversationId?: string }) => ({ conversationId: text(input?.conversationId, 80) }))
+  .handler(async ({ context, data }) => {
+    const sql = await ready(context.userId);
+    await sql`
+      update calls set status = 'ended', ended_at = now()
+      where status = 'ringing' and started_at is null and created_at < now() - interval '2 minutes'
+    `;
+    const rows = await sql.query<{
+      id: string;
+      conversation_id: string;
+      caller_id: string;
+      kind: string;
+      status: string;
+      offer: string;
+      answer: string;
+      started_at: string | null;
+      display_name: string;
+    }>(
+      data.conversationId
+        ? `select c.id, c.conversation_id, c.caller_id, c.kind, c.status, c.offer, c.answer, c.started_at::text as started_at, pr.display_name
+           from calls c
+           join conversation_members cm on cm.conversation_id = c.conversation_id and cm.user_id = $1
+           join profiles pr on pr.user_id = c.caller_id
+           where c.conversation_id = $2 and (c.status in ('ringing', 'active') or (c.status = 'ended' and c.ended_at > now() - interval '20 seconds'))
+           order by c.created_at desc limit 1`
+        : `select c.id, c.conversation_id, c.caller_id, c.kind, c.status, c.offer, c.answer, c.started_at::text as started_at, pr.display_name
+           from calls c
+           join conversation_members cm on cm.conversation_id = c.conversation_id and cm.user_id = $1
+           join profiles pr on pr.user_id = c.caller_id
+           where c.caller_id <> $1 and c.status = 'ringing'
+           order by c.created_at desc limit 1`,
+      data.conversationId ? [context.userId, data.conversationId] : [context.userId],
+    );
+    const call = rows[0];
+    if (!call) return { call: null as null };
+    if (data.conversationId) await memberOf(sql, data.conversationId, context.userId);
+    const candidates = await sql.query<{ id: string; sender_id: string; candidate: string }>(
+      `select id, sender_id, candidate from call_candidates where call_id = $1 order by created_at asc`,
+      [call.id],
+    );
+    return {
+      call: {
+        id: call.id,
+        conversationId: call.conversation_id,
+        callerId: call.caller_id,
+        callerName: call.display_name,
+        kind: call.kind,
+        status: call.status,
+        offer: call.offer,
+        answer: call.answer,
+        startedAt: call.started_at,
+        mine: call.caller_id === context.userId,
+        candidates: candidates.map((item) => ({ id: item.id, senderId: item.sender_id, candidate: item.candidate })),
+      },
+    };
+  });
+
+export const startCall = createServerFn({ method: "POST" })
+  .middleware([authMiddleware])
+  .validator((input: { conversationId: string; kind: string; offer: string }) => {
+    const kind = input?.kind === "video" ? "video" : "audio";
+    const offer = payload(input?.offer, 100000);
+    if (!offer.trim()) fail("The call could not be started.");
+    return { conversationId: text(input?.conversationId, 80), kind, offer };
+  })
+  .handler(async ({ context, data }) => {
+    const sql = await ready(context.userId);
+    await memberOf(sql, data.conversationId, context.userId);
+    const open = await sql<{ id: string }>`
+      select id from calls where conversation_id = ${data.conversationId} and status in ('ringing', 'active') limit 1
+    `;
+    if (open.length) fail("A call is already open in this conversation.");
+    const callId = id();
+    await sql`
+      insert into calls (id, conversation_id, caller_id, kind, status, offer)
+      values (${callId}, ${data.conversationId}, ${context.userId}, ${data.kind}, 'ringing', ${data.offer})
+    `;
+    return { id: callId };
+  });
+
+export const answerCall = createServerFn({ method: "POST" })
+  .middleware([authMiddleware])
+  .validator((input: { id: string; answer: string }) => {
+    const answer = payload(input?.answer, 100000);
+    if (!answer.trim()) fail("The answer was empty.");
+    return { id: text(input?.id, 80), answer };
+  })
+  .handler(async ({ context, data }) => {
+    const sql = await ready(context.userId);
+    const rows = await sql<{ conversation_id: string; caller_id: string; status: string }>`
+      select conversation_id, caller_id, status from calls where id = ${data.id}
+    `;
+    const call = rows[0];
+    if (!call || call.status !== "ringing") fail("That call is no longer ringing.");
+    await memberOf(sql, call.conversation_id, context.userId);
+    if (call.caller_id === context.userId) fail("Wait for the other person to answer.");
+    await sql`
+      update calls set answer = ${data.answer}, status = 'active', started_at = now()
+      where id = ${data.id}
+    `;
+    return { ok: true as const };
+  });
+
+export const signalCall = createServerFn({ method: "POST" })
+  .middleware([authMiddleware])
+  .validator((input: { id: string; candidate: string }) => ({
+    id: text(input?.id, 80),
+    candidate: payload(input?.candidate, 12000),
+  }))
+  .handler(async ({ context, data }) => {
+    const sql = await ready(context.userId);
+    if (!data.candidate) return { ok: true as const };
+    const rows = await sql<{ conversation_id: string }>`select conversation_id from calls where id = ${data.id}`;
+    if (!rows[0]) fail("That call is gone.");
+    await memberOf(sql, rows[0].conversation_id, context.userId);
+    await sql`
+      insert into call_candidates (id, call_id, sender_id, candidate)
+      values (${id()}, ${data.id}, ${context.userId}, ${data.candidate})
+    `;
+    return { ok: true as const };
+  });
+
+export const endCall = createServerFn({ method: "POST" })
+  .middleware([authMiddleware])
+  .validator((input: { id: string }) => ({ id: text(input?.id, 80) }))
+  .handler(async ({ context, data }) => {
+    const sql = await ready(context.userId);
+    const rows = await sql<{ conversation_id: string }>`select conversation_id from calls where id = ${data.id}`;
+    if (!rows[0]) return { ok: true as const };
+    await memberOf(sql, rows[0].conversation_id, context.userId);
+    await sql`update calls set status = 'ended', ended_at = now() where id = ${data.id} and status <> 'ended'`;
+    return { ok: true as const };
+  });
+
 
 export const listNotices = createServerFn({ method: "GET" })
   .middleware([authMiddleware])
