@@ -1,5 +1,6 @@
 /* Network-first for pages so an installed £pY Social PWA picks up a new deploy
-   without being uninstalled. Static files are still fetched from the network. */
+   without being uninstalled. Static files are still fetched from the network.
+   explore-discovery: All reads the shared public grove. */
 self.addEventListener("install", () => {
   self.skipWaiting();
 });

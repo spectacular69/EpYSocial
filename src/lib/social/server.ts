@@ -1169,47 +1169,244 @@ export const deleteStory = createServerFn({ method: "POST" })
     return { ok: true as const };
   });
 
+function exploreCursor(raw: string) {
+  const blank = { people: "", posts: "", groups: "", reels: "" };
+  if (!raw) return blank;
+  try {
+    const parsed = JSON.parse(raw) as Record<string, unknown>;
+    return {
+      people: typeof parsed.people === "string" ? parsed.people : "",
+      posts: typeof parsed.posts === "string" ? parsed.posts : "",
+      groups: typeof parsed.groups === "string" ? parsed.groups : "",
+      reels: typeof parsed.reels === "string" ? parsed.reels : "",
+    };
+  } catch {
+    return blank;
+  }
+}
+
+function likePattern(q: string) {
+  return `%${q.replace(/[\\%_]/g, (char) => `\\${char}`)}%`;
+}
+
 export const searchAll = createServerFn({ method: "POST" })
   .middleware([authMiddleware])
-  .validator((input: { q: string; kind: string }) => {
+  .validator((input: { q: string; kind: string; cursor?: string }) => {
     const kind = ["people", "posts", "groups", "reels"].includes(input?.kind) ? input.kind : "all";
-    return { q: text(input?.q, 80), kind };
+    return { q: text(input?.q, 80).replace(/^#/, ""), kind, cursor: text(input?.cursor, 800) };
   })
   .handler(async ({ context, data }) => {
     const sql = await ready(context.userId);
-    const q = data.q.replace(/^#/, "");
-    const pattern = `%${q.replace(/[\\%_]/g, (char) => `\\${char}`)}%`;
-    const limit = data.kind === "all" ? 6 : 20;
-    const empty = { people: [] as Profile[], posts: [] as Post[], groups: [] as GroupCard[], reels: [] as Reel[] };
-    if (q.length < 1) return empty;
-    if (data.kind === "all" || data.kind === "people") {
-      const rows = await sql.query<{ username: string }>(
-        `select username from profiles
-         where username ilike $2 escape '\\' or display_name ilike $2 escape '\\'
-         order by username asc limit $3`,
-        [context.userId, pattern, limit],
+    const q = data.q;
+    const pattern = q ? likePattern(q) : "";
+    const cursors = exploreCursor(data.cursor);
+    const first = !data.cursor;
+    const limit = data.kind === "all" ? 8 : 16;
+    const me = context.userId;
+    const want = (kind: string) => data.kind === "all" || data.kind === kind;
+    const people: Profile[] = [];
+    const posts: Post[] = [];
+    const groups: GroupCard[] = [];
+    const reels: Reel[] = [];
+    let peopleNext = want("people") ? cursors.people || "" : "end";
+    let postsNext = want("posts") ? cursors.posts || "" : "end";
+    let groupsNext = want("groups") ? cursors.groups || "" : "end";
+    let reelsNext = want("reels") ? cursors.reels || "" : "end";
+
+    if (want("people") && cursors.people !== "end") {
+      const values: unknown[] = [me];
+      const ph = (value: unknown) => {
+        values.push(value);
+        return `$${values.length}`;
+      };
+      let where = `not exists (
+        select 1 from blocks b
+        where (b.blocker_id = $1 and b.blocked_id = pr.user_id)
+           or (b.blocker_id = pr.user_id and b.blocked_id = $1)
+      )`;
+      if (q) {
+        where += ` and (
+          pr.username ilike ${ph(pattern)} escape '\\'
+          or pr.display_name ilike ${ph(pattern)} escape '\\'
+          or pr.bio ilike ${ph(pattern)} escape '\\'
+        )`;
+      } else {
+        where += ` and (
+          pr.is_private = false
+          or pr.user_id = $1
+          or exists (select 1 from follows f where f.follower_id = $1 and f.following_id = pr.user_id)
+        )`;
+      }
+      const older = parseCursor(cursors.people);
+      if (older) where += ` and (pr.created_at, pr.user_id) < (${ph(older.at)}::timestamptz, ${ph(older.id)})`;
+      values.push(limit);
+      const rows = await sql.query<{ username: string; user_id: string; created_at: string }>(
+        `select pr.username, pr.user_id, pr.created_at::text as created_at
+         from profiles pr
+         where ${where}
+         order by pr.created_at desc, pr.user_id desc
+         limit $${values.length}`,
+        values,
       );
-      empty.people = (
-        await Promise.all(rows.map((row) => loadProfile(sql, context.userId, "pr.username = $2", [row.username])))
-      ).filter((profile): profile is Profile => Boolean(profile && !profile.blockedByMe && !profile.blockedMe));
+      const loaded = await Promise.all(rows.map((row) => loadProfile(sql, me, "pr.username = $2", [row.username])));
+      for (const profile of loaded) {
+        if (profile && !profile.blockedByMe && !profile.blockedMe) people.push({ ...profile, email: profile.isMe ? profile.email : null });
+      }
+      const last = rows[rows.length - 1];
+      peopleNext = rows.length < limit || !last ? "end" : `${last.created_at}|${last.user_id}`;
     }
-    if (data.kind === "all" || data.kind === "posts") {
+
+    if (want("posts") && cursors.posts !== "end") {
+      const older = parseCursor(cursors.posts);
       const page = await postsWhere(
         sql,
-        context.userId,
-        (ph) => `p.body ilike ${ph(pattern)} escape '\\'`,
+        me,
+        (ph) => {
+          const match = q
+            ? `(p.body ilike ${ph(pattern)} escape '\\'
+                or pr.username ilike ${ph(pattern)} escape '\\'
+                or pr.display_name ilike ${ph(pattern)} escape '\\'
+                or coalesce(g.name, '') ilike ${ph(pattern)} escape '\\')`
+            : "true";
+          const before = older ? `(p.created_at, p.id) < (${ph(older.at)}::timestamptz, ${ph(older.id)})` : "true";
+          return `${match} and ${before}`;
+        },
         limit,
       );
-      empty.posts = page.items;
+      posts.push(...page.items);
+      postsNext = page.nextCursor ?? "end";
     }
-    if (data.kind === "all" || data.kind === "groups") {
-      empty.groups = await listGroupRows(sql, context.userId, pattern, limit);
+
+    if (want("groups") && cursors.groups !== "end") {
+      const found = await listGroupRows(sql, me, q ? pattern : null, limit, parseCursor(cursors.groups));
+      groups.push(...found);
+      const last = found[found.length - 1];
+      groupsNext = found.length < limit || !last ? "end" : `${last.createdAt}|${last.id}`;
     }
-    if (data.kind === "all" || data.kind === "reels") {
-      const page = await loadReels(sql, context.userId, (ph) => `r.caption ilike ${ph(pattern)} escape '\\'`, limit);
-      empty.reels = page.items;
+
+    if (want("reels") && cursors.reels !== "end") {
+      const older = parseCursor(cursors.reels);
+      const page = await loadReels(
+        sql,
+        me,
+        (ph) => {
+          const match = q
+            ? `(r.caption ilike ${ph(pattern)} escape '\\'
+                or pr.username ilike ${ph(pattern)} escape '\\'
+                or pr.display_name ilike ${ph(pattern)} escape '\\')`
+            : "true";
+          const before = older ? `(r.created_at, r.id) < (${ph(older.at)}::timestamptz, ${ph(older.id)})` : "true";
+          return `${match} and ${before}`;
+        },
+        limit,
+      );
+      reels.push(...page.items);
+      reelsNext = page.nextCursor ?? "end";
     }
-    return empty;
+
+    const events: GroveEvent[] = [];
+    const listings: Listing[] = [];
+    if (first && data.kind === "all") {
+      const eventPattern = q ? pattern : null;
+      const eventRows = await sql.query<{
+        id: string;
+        host_id: string;
+        title: string;
+        details: string;
+        place: string;
+        starts_at: string;
+        cover_url: string;
+        display_name: string;
+        username: string;
+        going: number;
+        interested: number;
+        mine: string | null;
+      }>(
+        `select e.id, e.host_id, e.title, e.details, e.place, e.starts_at::text as starts_at,
+                coalesce(e.cover_url,'') as cover_url, pr.display_name, pr.username,
+                (select count(*)::int from event_rsvps r where r.event_id = e.id and r.status = 'going') as going,
+                (select count(*)::int from event_rsvps r where r.event_id = e.id and r.status = 'interested') as interested,
+                (select status from event_rsvps r where r.event_id = e.id and r.user_id = $1) as mine
+         from events e join profiles pr on pr.user_id = e.host_id
+         where (
+           pr.is_private = false
+           or pr.user_id = $1
+           or exists (select 1 from follows f where f.follower_id = $1 and f.following_id = pr.user_id)
+         )
+         and not exists (
+           select 1 from blocks b
+           where (b.blocker_id = $1 and b.blocked_id = e.host_id)
+              or (b.blocker_id = e.host_id and b.blocked_id = $1)
+         )
+         and ($2::text is null or e.title ilike $2 escape '\\' or e.details ilike $2 escape '\\' or e.place ilike $2 escape '\\')
+         order by e.starts_at asc
+         limit 8`,
+        [me, eventPattern],
+      );
+      for (const row of eventRows) {
+        events.push({
+          id: row.id,
+          hostId: row.host_id,
+          hostName: row.display_name,
+          hostUsername: row.username,
+          title: row.title,
+          details: row.details,
+          place: row.place,
+          startsAt: str(row.starts_at),
+          coverUrl: emptyToNull(row.cover_url),
+          going: num(row.going),
+          interested: num(row.interested),
+          mine: row.mine === "going" || row.mine === "interested" ? row.mine : "none",
+          isHost: row.host_id === me,
+        });
+      }
+      const listingRows = await sql.query<{
+        id: string;
+        seller_id: string;
+        title: string;
+        details: string;
+        price_cents: number;
+        image_url: string;
+        created_at: string;
+        display_name: string;
+        username: string;
+      }>(
+        `select l.id, l.seller_id, l.title, l.details, l.price_cents, coalesce(l.image_url,'') as image_url,
+                l.created_at::text as created_at, pr.display_name, pr.username
+         from listings l join profiles pr on pr.user_id = l.seller_id
+         where (
+           pr.is_private = false
+           or pr.user_id = $1
+           or exists (select 1 from follows f where f.follower_id = $1 and f.following_id = pr.user_id)
+         )
+         and not exists (
+           select 1 from blocks b
+           where (b.blocker_id = $1 and b.blocked_id = l.seller_id)
+              or (b.blocker_id = l.seller_id and b.blocked_id = $1)
+         )
+         and ($2::text is null or l.title ilike $2 escape '\\' or l.details ilike $2 escape '\\')
+         order by l.created_at desc
+         limit 8`,
+        [me, eventPattern],
+      );
+      for (const row of listingRows) {
+        listings.push({
+          id: row.id,
+          sellerId: row.seller_id,
+          sellerName: row.display_name,
+          sellerUsername: row.username,
+          title: row.title,
+          details: row.details,
+          priceCents: num(row.price_cents),
+          imageUrl: emptyToNull(row.image_url),
+          createdAt: str(row.created_at),
+        });
+      }
+    }
+
+    const nextState = { people: peopleNext, posts: postsNext, groups: groupsNext, reels: reelsNext };
+    const next = Object.values(nextState).every((value) => value === "end") ? null : JSON.stringify(nextState);
+    return { people, posts, groups, reels, events, listings, next };
   });
 
 export const setFollow = createServerFn({ method: "POST" })
@@ -1382,12 +1579,22 @@ export const listSuggestions = createServerFn({ method: "GET" })
     return people.filter((person): person is Profile => Boolean(person));
   });
 
-async function listGroupRows(sql: Sql, me: string, pattern: string | null, limit: number): Promise<GroupCard[]> {
+async function listGroupRows(
+  sql: Sql,
+  me: string,
+  pattern: string | null,
+  limit: number,
+  before: { at: string; id: string } | null = null,
+): Promise<GroupCard[]> {
   const params: unknown[] = [me];
   let filter = `(g.privacy <> 'hidden' or exists (select 1 from group_members gm where gm.group_id = g.id and gm.user_id = $1))`;
   if (pattern) {
     params.push(pattern);
-    filter += ` and (g.name ilike $2 escape '\\' or g.description ilike $2 escape '\\')`;
+    filter += ` and (g.name ilike $${params.length} escape '\\' or g.description ilike $${params.length} escape '\\')`;
+  }
+  if (before) {
+    params.push(before.at, before.id);
+    filter += ` and (g.created_at, g.id) < ($${params.length - 1}::timestamptz, $${params.length})`;
   }
   params.push(limit);
   const rows = await sql.query<{
@@ -1411,7 +1618,7 @@ async function listGroupRows(sql: Sql, me: string, pattern: string | null, limit
             (select role from group_members gm where gm.group_id = g.id and gm.user_id = $1) as my_role
      from groups g
      where ${filter}
-     order by g.created_at desc
+     order by g.created_at desc, g.id desc
      limit $${params.length}`,
     params,
   );
