@@ -89,6 +89,11 @@ function ProfilePage() {
     await qc.invalidateQueries({ queryKey: ["me"] });
     await qc.invalidateQueries({ queryKey: ["suggestions"] });
   }
+  function showPeople(kind: "followers" | "following") {
+    setTab("people");
+    setPeopleKind(kind);
+    requestAnimationFrame(() => document.getElementById("profile-people")?.scrollIntoView({ behavior: "smooth", block: "start" }));
+  }
   if (profile.isLoading) return <p className="px-4 py-8 text-muted">Loading profile…</p>;
   if (profile.isError || !profile.data) return <p className="px-4 py-8 text-danger">{messageOf(profile.error)}</p>;
   const person = profile.data;
@@ -118,11 +123,12 @@ function ProfilePage() {
           <p className="text-sm text-muted">@{person.username}</p>
           {person.badge === "founder" ? <p className="text-xs font-semibold text-gold">Official founder</p> : null}
           <p className="mt-1 text-xs text-muted">Joined {joinedOn(person.createdAt)}</p>
-          {person.bio ? <p className="mx-auto mt-3 max-w-[38ch] text-xs leading-relaxed whitespace-pre-wrap">{person.bio}</p> : null}
+          {person.bio ? <p className="mx-auto mt-3 max-w-[38ch] text-xs leading-relaxed whitespace-pre-wrap">{person.bio}</p> : person.isMe ? <a href="#profile-edit" className="mx-auto mt-3 block max-w-[38ch] text-xs text-muted">Add a bio</a> : null}
           {person.location ? <p className="mt-1 text-xs text-muted">{person.location}</p> : null}
+          {person.website ? <a href={person.website} className="mt-1 block text-xs text-gold" target="_blank" rel="noreferrer">{person.website.replace(/^https?:\/\//, "")}</a> : null}
         <div className="mt-4 flex flex-wrap justify-center gap-2">
           {person.isMe ? (
-            <a href="#profile-edit" className="btn btn-primary">Edit on this page</a>
+            <a href="#profile-edit" className="btn btn-primary">Edit Profile</a>
           ) : person.blockedMe ? (
             <p className="text-sm text-muted">You can't reach this person.</p>
           ) : person.blockedByMe ? (
@@ -137,8 +143,8 @@ function ProfilePage() {
           )}
         </div>
         <dl className="mt-6 grid grid-cols-3 gap-2 rounded-3xl bg-card py-4 ring-1 ring-line">
-          <Stat value={person.followers} label="Followers" onClick={() => { setTab("people"); setPeopleKind("followers"); }} />
-          <Stat value={person.following} label="Following" onClick={() => { setTab("people"); setPeopleKind("following"); }} />
+          <Stat value={person.followers} label="Followers" onClick={() => showPeople("followers")} />
+          <Stat value={person.following} label="Following" onClick={() => showPeople("following")} />
           <Stat value={person.likesReceived} label="Likes" />
         </dl>
         <div className="mt-3 grid grid-cols-3 gap-2 text-[10px] font-medium">
@@ -158,7 +164,7 @@ function ProfilePage() {
         </div>
       </section>
       {person.isMe ? <ProfileEditor person={person} onPicture={(patch) => piece.mutate(patch)} /> : null}
-      <nav className="mt-6 flex gap-5 overflow-x-auto border-b border-line px-4 text-xs font-medium">
+      <nav id="profile-people" className="mt-6 flex gap-5 overflow-x-auto border-b border-line px-4 text-xs font-medium">
         {([
           ["posts", "Posts"],
           ["shorts", "Shorts"],
@@ -267,14 +273,24 @@ function ProfileEditor({ person, onPicture }: { person: Profile; onPicture: (pat
   const qc = useQueryClient();
   const [displayName, setDisplayName] = useState(person.displayName);
   const [username, setUsername] = useState(person.username);
+  const [bio, setBio] = useState(person.bio);
+  const [location, setLocation] = useState(person.location);
+  const [website, setWebsite] = useState(person.website);
+  useEffect(() => {
+    setDisplayName(person.displayName);
+    setUsername(person.username);
+    setBio(person.bio);
+    setLocation(person.location);
+    setWebsite(person.website);
+  }, [person.userId, person.displayName, person.username, person.bio, person.location, person.website]);
   const save = useMutation({
     mutationFn: () => updateProfile({
       data: {
         displayName,
         username,
-        bio: person.bio,
-        location: person.location,
-        website: person.website,
+        bio,
+        location,
+        website,
         accountType: person.accountType,
         isPrivate: person.isPrivate,
         avatarUrl: person.avatarUrl,
@@ -290,11 +306,32 @@ function ProfileEditor({ person, onPicture }: { person: Profile; onPicture: (pat
     },
     onError: (error) => toast.error(messageOf(error)),
   });
+  const privacy = useMutation({
+    mutationFn: () => updateProfile({
+      data: {
+        displayName: person.displayName,
+        username: person.username,
+        bio: person.bio,
+        location: person.location,
+        website: person.website,
+        accountType: person.accountType,
+        isPrivate: !person.isPrivate,
+        avatarUrl: person.avatarUrl,
+        coverUrl: person.coverUrl,
+      },
+    }),
+    onSuccess: async () => {
+      toast.success(person.isPrivate ? "Your grove is public" : "Your grove is private");
+      await qc.invalidateQueries({ queryKey: ["me"] });
+      await qc.invalidateQueries({ queryKey: ["profile", person.username] });
+    },
+    onError: (error) => toast.error(messageOf(error)),
+  });
   return (
     <form id="profile-edit" className="mx-4 mt-4 space-y-3 rounded-3xl bg-card p-4 ring-1 ring-line" onSubmit={(event) => { event.preventDefault(); save.mutate(); }}>
       <div>
-        <h2 className="font-display text-2xl">On this profile</h2>
-        <p className="text-sm text-muted">Change your name, username, picture, or cover without opening the menu.</p>
+        <h2 className="font-display text-2xl">Edit Profile</h2>
+        <p className="text-sm text-muted">Name, bio, place, and picture. The menu stays where it is.</p>
       </div>
       <label className="block text-sm">
         <span className="mb-1 block font-semibold">Name</span>
@@ -304,11 +341,26 @@ function ProfileEditor({ person, onPicture }: { person: Profile; onPicture: (pat
         <span className="mb-1 block font-semibold">Username</span>
         <input className="field" value={username} onChange={(event) => setUsername(event.target.value)} />
       </label>
+      <label className="block text-sm">
+        <span className="mb-1 block font-semibold">Bio</span>
+        <textarea className="field min-h-20" value={bio} onChange={(event) => setBio(event.target.value)} />
+      </label>
+      <label className="block text-sm">
+        <span className="mb-1 block font-semibold">Place</span>
+        <input className="field" value={location} onChange={(event) => setLocation(event.target.value)} />
+      </label>
+      <label className="block text-sm">
+        <span className="mb-1 block font-semibold">Website</span>
+        <input className="field" value={website} onChange={(event) => setWebsite(event.target.value)} inputMode="url" />
+      </label>
       <div className="grid grid-cols-2 gap-2">
         <PictureChip label="Profile picture" onPick={(url) => onPicture({ avatarUrl: url })} />
         <PictureChip label="Cover" onPick={(url) => onPicture({ coverUrl: url })} />
       </div>
-      <button className="btn btn-primary w-full" disabled={save.isPending}>{save.isPending ? "Saving…" : "Save name and username"}</button>
+      <button type="button" className="btn btn-ghost w-full" onClick={() => privacy.mutate()} disabled={privacy.isPending}>
+        {person.isPrivate ? "Private grove · make public" : "Public grove · make private"}
+      </button>
+      <button className="btn btn-primary w-full" disabled={save.isPending}>{save.isPending ? "Saving…" : "Save profile"}</button>
     </form>
   );
 }
