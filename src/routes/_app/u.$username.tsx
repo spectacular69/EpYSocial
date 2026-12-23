@@ -16,6 +16,7 @@ function ProfilePage() {
   const navigate = useNavigate();
   const [tab, setTab] = useState<"posts" | "shorts" | "photos" | "people">("posts");
   const [peopleKind, setPeopleKind] = useState<"followers" | "following" | "friends">("followers");
+  const [editing, setEditing] = useState(false);
   const profile = useQuery({ queryKey: ["profile", username], queryFn: () => getProfile({ data: { username } }) });
   const body = useQuery({
     queryKey: ["profile-posts", username],
@@ -28,10 +29,17 @@ function ProfilePage() {
     enabled: tab === "people" && Boolean(profile.data),
   });
   useEffect(() => {
-    if (profile.data?.isMe && window.location.hash === "#edit") {
+    if (!profile.data?.isMe) return;
+    const hash = window.location.hash;
+    if (hash === "#edit" || hash === "#profile-edit") setEditing(true);
+  }, [profile.data?.isMe, profile.data?.userId]);
+  useEffect(() => {
+    if (!editing) return;
+    const timer = window.setTimeout(() => {
       document.getElementById("profile-edit")?.scrollIntoView({ behavior: "smooth", block: "start" });
-    }
-  }, [profile.data?.isMe]);
+    }, 40);
+    return () => window.clearTimeout(timer);
+  }, [editing]);
   const follow = useMutation({
     mutationFn: () => setFollow({ data: { userId: profile.data?.userId ?? "", on: !profile.data?.isFollowing } }),
     onSuccess: refresh,
@@ -116,7 +124,7 @@ function ProfilePage() {
               <PictureChip className="absolute right-0 bottom-0" label="Photo" iconOnly onPick={(url) => piece.mutate({ avatarUrl: url })} />
             ) : null}
           </div>
-          <h1 className="mt-3 flex items-center justify-center gap-1.5 text-lg font-semibold tracking-tight">
+          <h1 className="mt-3 flex flex-wrap items-center justify-center gap-1.5 break-words text-lg font-semibold tracking-tight">
             {person.displayName}
             <Badge kind={person.badge} />
           </h1>
@@ -126,12 +134,12 @@ function ProfilePage() {
           ) : null}
           {person.badge === "founder" ? <p className="text-xs font-semibold text-gold">Official founder</p> : null}
           <p className="mt-1 text-xs text-muted">Joined {joinedOn(person.createdAt)}</p>
-          {person.bio ? <p className="mx-auto mt-3 max-w-[38ch] text-xs leading-relaxed whitespace-pre-wrap">{person.bio}</p> : person.isMe ? <a href="#profile-edit" className="mx-auto mt-3 block max-w-[38ch] text-xs text-muted">Add a bio</a> : null}
-          {person.location ? <p className="mt-1 text-xs text-muted">{person.location}</p> : null}
-          {person.website ? <a href={person.website} className="mt-1 block text-xs text-gold" target="_blank" rel="noreferrer">{person.website.replace(/^https?:\/\//, "")}</a> : null}
+          {person.bio ? <p className="mx-auto mt-3 max-w-[38ch] break-words text-xs leading-relaxed whitespace-pre-wrap">{person.bio}</p> : person.isMe ? <p className="mx-auto mt-3 max-w-[38ch] text-xs text-muted">No biography yet</p> : null}
+          {person.location ? <p className="mt-1 break-words text-xs text-muted">{person.location}</p> : person.isMe ? <p className="mt-1 text-xs text-muted">No location yet</p> : null}
+          {person.website ? <a href={person.website} className="mt-1 block break-words text-xs text-gold" target="_blank" rel="noreferrer">{person.website.replace(/^https?:\/\//, "")}</a> : null}
         <div className="mt-4 flex flex-wrap justify-center gap-2">
           {person.isMe ? (
-            <a href="#profile-edit" className="btn btn-primary">Edit Profile</a>
+            <button type="button" className="btn btn-primary" onClick={() => setEditing(true)}>Edit Profile</button>
           ) : person.blockedMe ? (
             <p className="text-sm text-muted">You can't reach this person.</p>
           ) : person.blockedByMe ? (
@@ -145,6 +153,7 @@ function ProfilePage() {
             </>
           )}
         </div>
+        {person.isMe && editing ? <ProfileEditor person={person} onPicture={(patch) => piece.mutate(patch)} /> : null}
         <dl className="mt-6 grid grid-cols-3 gap-2 rounded-3xl bg-card py-4 ring-1 ring-line">
           <Stat value={person.followers} label="Followers" onClick={() => showPeople("followers")} />
           <Stat value={person.following} label="Following" onClick={() => showPeople("following")} />
@@ -166,7 +175,6 @@ function ProfilePage() {
         </div>
         </div>
       </section>
-      {person.isMe ? <ProfileEditor person={person} onPicture={(patch) => piece.mutate(patch)} /> : null}
       <nav id="profile-people" className="mt-6 flex gap-5 overflow-x-auto border-b border-line px-4 text-xs font-medium">
         {([
           ["posts", "Posts"],
@@ -331,30 +339,30 @@ function ProfileEditor({ person, onPicture }: { person: Profile; onPicture: (pat
     onError: (error) => toast.error(messageOf(error)),
   });
   return (
-    <form id="profile-edit" className="mx-4 mt-4 space-y-3 rounded-3xl bg-card p-4 ring-1 ring-line" onSubmit={(event) => { event.preventDefault(); save.mutate(); }}>
+    <form id="profile-edit" className="mt-4 space-y-3 rounded-3xl bg-card p-4 text-left ring-1 ring-line" onSubmit={(event) => { event.preventDefault(); save.mutate(); }}>
       <div>
         <h2 className="font-display text-2xl">Edit Profile</h2>
-        <p className="text-sm text-muted">Name, bio, place, and picture. The menu stays where it is.</p>
+        <p className="text-sm text-muted">This saves to your account. Other people only see what you choose to show.</p>
       </div>
       <label className="block text-sm">
-        <span className="mb-1 block font-semibold">Name</span>
-        <input className="field" value={displayName} onChange={(event) => setDisplayName(event.target.value)} />
+        <span className="mb-1 block font-semibold">Display name</span>
+        <input className="field" value={displayName} onChange={(event) => setDisplayName(event.target.value)} autoComplete="name" />
       </label>
       <label className="block text-sm">
         <span className="mb-1 block font-semibold">Username</span>
-        <input className="field" value={username} onChange={(event) => setUsername(event.target.value)} />
+        <input className="field" value={username} onChange={(event) => setUsername(event.target.value)} autoComplete="username" />
       </label>
       <label className="block text-sm">
-        <span className="mb-1 block font-semibold">Bio</span>
+        <span className="mb-1 block font-semibold">Biography</span>
         <textarea className="field min-h-20" value={bio} onChange={(event) => setBio(event.target.value)} />
       </label>
       <label className="block text-sm">
-        <span className="mb-1 block font-semibold">Place</span>
-        <input className="field" value={location} onChange={(event) => setLocation(event.target.value)} />
+        <span className="mb-1 block font-semibold">Location</span>
+        <input className="field" value={location} onChange={(event) => setLocation(event.target.value)} autoComplete="address-level2" />
       </label>
       <label className="block text-sm">
         <span className="mb-1 block font-semibold">Website</span>
-        <input className="field" value={website} onChange={(event) => setWebsite(event.target.value)} inputMode="url" />
+        <input className="field" value={website} onChange={(event) => setWebsite(event.target.value)} inputMode="url" autoComplete="url" />
       </label>
       <div className="grid grid-cols-2 gap-2">
         <PictureChip label="Profile picture" onPick={(url) => onPicture({ avatarUrl: url })} />

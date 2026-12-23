@@ -18,7 +18,7 @@ import {
   Users,
 } from "lucide-react";
 import { useEffect, useState, type ReactNode } from "react";
-import { Mark, Wordmark } from "@/components/brand";
+import { Mark, Wordmark, Avatar } from "@/components/brand";
 import { CreateSheet } from "@/components/create-sheet";
 import { MenuSheet } from "@/components/menu-sheet";
 import { PwaUpdates } from "@/components/pwa";
@@ -89,8 +89,9 @@ export function Shell({ children }: { children: ReactNode }) {
         </button>
         <div className="mt-3 flex items-center justify-between gap-2 px-1">
           {me.data ? (
-            <Link to="/u/$username" params={{ username: me.data.username }} className="truncate text-sm font-semibold">
-              {me.data.displayName}
+            <Link to="/u/$username" params={{ username: me.data.username }} className="min-w-0 truncate">
+              <span className="block truncate text-sm font-semibold">{me.data.displayName}</span>
+              <span className="block truncate text-xs text-muted">My profile</span>
             </Link>
           ) : (
             <span className="text-sm text-muted">Your grove</span>
@@ -121,6 +122,11 @@ export function Shell({ children }: { children: ReactNode }) {
             <button type="button" aria-label="Menu" className="btn-quiet" onClick={() => setMenuOpen(true)}>
               <Menu className="size-5" />
             </button>
+            {me.data ? (
+              <Link to="/u/$username" params={{ username: me.data.username }} aria-label="My profile" className="btn-quiet">
+                <Avatar src={me.data.avatarUrl} name={me.data.displayName} className="h-8 w-8" />
+              </Link>
+            ) : null}
           </div>
         </header>
         <div className="phone-fit">
