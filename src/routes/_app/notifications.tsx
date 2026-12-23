@@ -12,6 +12,7 @@ function href(notice: Notice): { to: string; params?: Record<string, string> } {
   if (notice.kind === "follow" || notice.kind === "friend" || notice.kind === "friend_request") {
     return { to: "/u/$username", params: { username: notice.actorUsername } };
   }
+  if (notice.kind === "verification") return { to: "/verify" };
   if (notice.kind === "group") return { to: "/groups" };
   if (notice.entityId) return { to: "/p/$postId", params: { postId: notice.entityId } };
   return { to: "/notifications" };
@@ -60,6 +61,7 @@ function label(kind: string) {
   if (kind === "message") return "sent a message";
   if (kind === "repost") return "reposted you";
   if (kind === "mention") return "mentioned you";
+  if (kind === "verification") return "updated your verification";
   if (kind === "group") return "asked about a grove";
   if (kind === "event") return "responded to a gathering";
   return "reached you";

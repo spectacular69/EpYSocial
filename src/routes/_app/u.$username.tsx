@@ -3,7 +3,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Bookmark, Camera, Clapperboard, Users } from "lucide-react";
 import { useEffect, useState } from "react";
 import { toast } from "sonner";
-import { Avatar, messageOf } from "@/components/brand";
+import { Avatar, Badge, messageOf } from "@/components/brand";
 import { fileToImageData } from "@/lib/social/media";
 import { getProfile, listProfilePosts, listRelations, openThread, setBlock, setFollow, setFriend, updateProfile } from "@/lib/social/server";
 import type { Profile } from "@/lib/social/types";
@@ -113,9 +113,10 @@ function ProfilePage() {
           </div>
           <h1 className="mt-3 flex items-center justify-center gap-1.5 text-lg font-semibold tracking-tight">
             {person.displayName}
-            <span className="grid h-4 w-4 place-items-center rounded-full bg-gold text-[9px] font-black text-ink">✓</span>
+            <Badge kind={person.badge} />
           </h1>
           <p className="text-sm text-muted">@{person.username}</p>
+          {person.badge === "founder" ? <p className="text-xs font-semibold text-gold">Official founder</p> : null}
           <p className="mt-1 text-xs text-muted">Joined {joinedOn(person.createdAt)}</p>
           {person.bio ? <p className="mx-auto mt-3 max-w-[38ch] text-xs leading-relaxed whitespace-pre-wrap">{person.bio}</p> : null}
           {person.location ? <p className="mt-1 text-xs text-muted">{person.location}</p> : null}

@@ -30,7 +30,7 @@ function MarketPage() {
         <button type="button" className="btn btn-primary" onClick={() => openCreate("listing")}>List something</button>
       </div>
       {listings.isLoading ? <p className="text-muted">Loading the market…</p> : null}
-      {listings.data?.length === 0 ? <EmptyGrove title="The stalls are empty." body="List a print, a plant, a spare lens. Buyers message you inside £pYSocial." /> : null}
+      {listings.data?.length === 0 ? <EmptyGrove title="The stalls are empty." body="List a print, a plant, a spare lens. Buyers message you inside £pY Social." /> : null}
       <ul className="grid gap-3 sm:grid-cols-2">
         {listings.data?.map((item) => (
           <li key={item.id} className="grove overflow-hidden">

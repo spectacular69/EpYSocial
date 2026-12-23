@@ -43,7 +43,7 @@ function ExplorePage() {
         ))}
       </div>
       {!q.trim() ? (
-        <EmptyGrove title="Look for a name, a word, a grove." body="Search reads the real accounts and posts already in £pYSocial. A new grove starts empty." />
+        <EmptyGrove title="Look for a name, a word, a grove." body="Search reads the real accounts and posts already in £pY Social. A new grove starts empty." />
       ) : null}
       {results.isLoading ? <p className="text-muted">Searching…</p> : null}
       {q.trim() && results.data && empty ? <p className="text-muted">Nothing matches that yet.</p> : null}

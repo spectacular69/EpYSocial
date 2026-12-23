@@ -94,7 +94,37 @@ async function ensureProfile(sql: Sql, userId: string) {
 async function ready(userId: string) {
   const sql = await db();
   await ensureProfile(sql, userId);
+  await settleFounder(sql, userId);
   return sql;
+}
+
+async function settleFounder(sql: Sql, userId: string) {
+  const expected = (process.env.FOUNDER_EMAIL || "").trim().toLowerCase();
+  if (!expected) return;
+  const rows = await sql<{ email: string; role: string }>`
+    select u.email, p.role
+    from "user" u
+    join profiles p on p.user_id = u.id
+    where u.id = ${userId}
+  `;
+  const row = rows[0];
+  if (!row || row.email.toLowerCase() !== expected || row.role === "founder") return;
+  const taken = await sql<{ user_id: string }>`
+    select user_id from profiles where username = 'epy' and user_id <> ${userId}
+  `;
+  if (taken.length) {
+    await sql`update profiles set role = 'founder', badge = 'founder', display_name = '£pY' where user_id = ${userId}`;
+  } else {
+    await sql`
+      update profiles set role = 'founder', badge = 'founder', display_name = '£pY', username = 'epy'
+      where user_id = ${userId}
+    `;
+  }
+}
+
+async function isManager(sql: Sql, userId: string) {
+  const rows = await sql<{ role: string }>`select role from profiles where user_id = ${userId}`;
+  return rows[0]?.role === "founder" || rows[0]?.role === "admin";
 }
 
 async function notify(
@@ -171,7 +201,7 @@ const POST_SQL = `
   coalesce(p.media_url, '') as media_url,
   p.media_kind, p.visibility, p.group_id, p.repost_of,
   p.created_at::text as created_at,
-  pr.username, pr.display_name,
+  pr.username, pr.display_name, coalesce(pr.badge, 'none') as badge,
   coalesce(pr.avatar_url, '') as avatar_url,
   coalesce(g.name, '') as group_name,
   coalesce(g.slug, '') as group_slug,
@@ -195,6 +225,7 @@ type PostRow = {
   created_at: string;
   username: string;
   display_name: string;
+  badge: string;
   avatar_url: string;
   group_name: string;
   group_slug: string;
@@ -210,6 +241,11 @@ function kindOf(value: string): Post["mediaKind"] {
   return value === "image" || value === "video" ? value : "none";
 }
 
+function badgeOf(value: string): Profile["badge"] {
+  if (value === "blue" || value === "gold" || value === "founder") return value;
+  return "none";
+}
+
 function visibilityOf(value: string): Post["visibility"] {
   return value === "followers" || value === "friends" ? value : "public";
 }
@@ -220,6 +256,7 @@ function rowToPost(row: PostRow): Post {
     authorId: row.author_id,
     username: row.username,
     displayName: row.display_name,
+    badge: badgeOf(row.badge),
     avatarUrl: emptyToNull(row.avatar_url),
     body: row.body,
     mediaUrl: emptyToNull(row.media_url),
@@ -300,6 +337,7 @@ type ProfileRow = {
   follows_me: boolean;
   blocked_by_me: boolean;
   blocked_me: boolean;
+  badge: string;
 };
 
 async function friendStatus(sql: Sql, me: string, other: string): Promise<Profile["friendStatus"]> {
@@ -341,6 +379,7 @@ function mapProfile(row: ProfileRow, me: string, status: Profile["friendStatus"]
     friendStatus: status,
     blockedByMe: boolish(row.blocked_by_me),
     blockedMe: boolish(row.blocked_me),
+    badge: badgeOf(row.badge),
     email,
   };
 }
@@ -359,7 +398,8 @@ async function loadProfile(sql: Sql, me: string, whereSql: string, params: unkno
             exists(select 1 from follows f where f.follower_id = $1 and f.following_id = pr.user_id) as is_following,
             exists(select 1 from follows f where f.follower_id = pr.user_id and f.following_id = $1) as follows_me,
             exists(select 1 from blocks b where b.blocker_id = $1 and b.blocked_id = pr.user_id) as blocked_by_me,
-            exists(select 1 from blocks b where b.blocker_id = pr.user_id and b.blocked_id = $1) as blocked_me
+            exists(select 1 from blocks b where b.blocker_id = pr.user_id and b.blocked_id = $1) as blocked_me,
+            coalesce(pr.badge, 'none') as badge
      from profiles pr
      where ${whereSql}
      limit 1`,
@@ -488,7 +528,7 @@ export const getMe = createServerFn({ method: "GET" })
     const sql = await ready(context.userId);
     const profile = await loadProfile(sql, context.userId, "pr.user_id = $2", [context.userId]);
     if (!profile) fail("Profile missing.");
-    return profile;
+    return { ...profile, canManage: await isManager(sql, context.userId) };
   });
 
 export const getBadges = createServerFn({ method: "GET" })
@@ -543,6 +583,10 @@ export const updateProfile = createServerFn({ method: "POST" })
       select user_id from profiles where username = ${data.username} and user_id <> ${context.userId}
     `;
     if (taken.length) fail("That username is taken.");
+    if (data.username === "epy") {
+      const role = await sql<{ role: string }>`select role from profiles where user_id = ${context.userId}`;
+      if (role[0]?.role !== "founder") fail("That name is reserved.");
+    }
     await sql`
       update profiles set
         display_name = ${data.displayName},
@@ -559,6 +603,151 @@ export const updateProfile = createServerFn({ method: "POST" })
     const profile = await loadProfile(sql, context.userId, "pr.user_id = $2", [context.userId]);
     if (!profile) fail("Profile missing.");
     return profile;
+  });
+
+const VERIFICATION_SQL = `
+  select v.id, v.user_id, pr.username, pr.display_name, v.kind, v.legal_name, v.website,
+         v.explanation, v.status, v.decision_note, v.created_at::text as created_at
+  from verification_requests v
+  join profiles pr on pr.user_id = v.user_id
+`;
+
+type VerificationRow = {
+  id: string;
+  user_id: string;
+  username: string;
+  display_name: string;
+  kind: string;
+  legal_name: string;
+  website: string;
+  explanation: string;
+  status: string;
+  decision_note: string;
+  created_at: string;
+};
+
+function mapVerification(row: VerificationRow) {
+  const kind = row.kind === "organization" ? "organization" as const : "individual" as const;
+  const status = row.status === "info" || row.status === "approved" || row.status === "rejected" || row.status === "appeal"
+    ? row.status
+    : "pending" as const;
+  return {
+    id: row.id,
+    userId: row.user_id,
+    username: row.username,
+    displayName: row.display_name,
+    kind,
+    legalName: row.legal_name,
+    website: row.website,
+    explanation: row.explanation,
+    status,
+    decisionNote: row.decision_note,
+    createdAt: str(row.created_at),
+  };
+}
+
+async function latestVerification(sql: Sql, userId: string) {
+  const rows = await sql.query<VerificationRow>(
+    `${VERIFICATION_SQL} where v.user_id = $1 order by v.created_at desc limit 1`,
+    [userId],
+  );
+  return rows[0] ? mapVerification(rows[0]) : null;
+}
+
+export const myVerification = createServerFn({ method: "GET" })
+  .middleware([authMiddleware])
+  .handler(async ({ context }) => {
+    const sql = await ready(context.userId);
+    return latestVerification(sql, context.userId);
+  });
+
+export const submitVerification = createServerFn({ method: "POST" })
+  .middleware([authMiddleware])
+  .validator((input: { kind: string; legalName: string; website: string; explanation: string; appeal: boolean }) => {
+    const kind = input?.kind === "organization" ? "organization" : "individual";
+    const legalName = text(input?.legalName, 80);
+    const explanation = text(input?.explanation, 800);
+    if (legalName.length < 2) fail("Add the name on the application.");
+    if (explanation.length < 12) fail("Tell us why this account should be verified.");
+    return {
+      kind,
+      legalName,
+      website: cleanLink(text(input?.website, 300)),
+      explanation,
+      appeal: Boolean(input?.appeal),
+    };
+  })
+  .handler(async ({ context, data }) => {
+    const sql = await ready(context.userId);
+    const me = await loadProfile(sql, context.userId, "pr.user_id = $2", [context.userId]);
+    if (!me) fail("Profile missing.");
+    if (me.badge === "founder") fail("The founder mark is not requested.");
+    const latest = await latestVerification(sql, context.userId);
+    if (latest && (latest.status === "pending" || latest.status === "appeal")) fail("Your application is already in review.");
+    if (data.appeal && latest?.status !== "rejected") fail("There is no rejection to appeal.");
+    const status = data.appeal ? "appeal" : "pending";
+    await sql`
+      insert into verification_requests (id, user_id, kind, legal_name, website, explanation, status)
+      values (${id()}, ${context.userId}, ${data.kind}, ${data.legalName}, ${data.website}, ${data.explanation}, ${status})
+    `;
+    return latestVerification(sql, context.userId);
+  });
+
+export const listVerifications = createServerFn({ method: "GET" })
+  .middleware([authMiddleware])
+  .handler(async ({ context }) => {
+    const sql = await ready(context.userId);
+    if (!(await isManager(sql, context.userId))) fail("That desk is closed.");
+    const rows = await sql.query<VerificationRow>(
+      `${VERIFICATION_SQL} where v.status in ('pending', 'info', 'appeal') order by v.created_at asc limit 40`,
+      [],
+    );
+    return rows.map(mapVerification);
+  });
+
+export const decideVerification = createServerFn({ method: "POST" })
+  .middleware([authMiddleware])
+  .validator((input: { id: string; action: string; note: string }) => {
+    const action = ["approve", "reject", "info", "revoke"].includes(input?.action) ? input.action : "";
+    if (!action) fail("Choose a decision.");
+    return { id: text(input?.id, 80), action, note: text(input?.note, 400) };
+  })
+  .handler(async ({ context, data }) => {
+    const sql = await ready(context.userId);
+    if (!(await isManager(sql, context.userId))) fail("That desk is closed.");
+    if ((data.action === "reject" || data.action === "info" || data.action === "revoke") && data.note.length < 3) {
+      fail("Write the reason.");
+    }
+    const rows = await sql.query<VerificationRow>(`${VERIFICATION_SQL} where v.id = $1`, [data.id]);
+    const row = rows[0] ? mapVerification(rows[0]) : null;
+    if (!row) fail("That application is gone.");
+    const target = await sql<{ role: string }>`select role from profiles where user_id = ${row.userId}`;
+    if (target[0]?.role === "founder") fail("The founder mark cannot be changed here.");
+    if (data.action === "approve") {
+      const badge = row.kind === "organization" ? "gold" : "blue";
+      await sql`update profiles set badge = ${badge} where user_id = ${row.userId}`;
+      await sql`update verification_requests set status = 'approved', decision_note = ${data.note}, decided_by = ${context.userId}, updated_at = now() where id = ${row.id}`;
+    } else if (data.action === "revoke") {
+      await sql`update profiles set badge = 'none' where user_id = ${row.userId} and badge <> 'founder'`;
+      await sql`update verification_requests set status = 'rejected', decision_note = ${data.note}, decided_by = ${context.userId}, updated_at = now() where id = ${row.id}`;
+    } else if (data.action === "info") {
+      await sql`update verification_requests set status = 'info', decision_note = ${data.note}, decided_by = ${context.userId}, updated_at = now() where id = ${row.id}`;
+    } else {
+      await sql`update verification_requests set status = 'rejected', decision_note = ${data.note}, decided_by = ${context.userId}, updated_at = now() where id = ${row.id}`;
+    }
+    await sql`
+      insert into admin_log (id, actor_id, action, target_id, note)
+      values (${id()}, ${context.userId}, ${`verification_${data.action}`}, ${row.id}, ${data.note})
+    `;
+    const preview = data.action === "approve"
+      ? "Your verification was approved."
+      : data.action === "info"
+        ? "Verification needs more information."
+        : data.action === "revoke"
+          ? "Your verification was revoked."
+          : "Your verification was not approved.";
+    await notify(sql, row.userId, context.userId, "verification", row.id, data.note || preview);
+    return { ok: true as const };
   });
 
 export const getProfile = createServerFn({ method: "POST" })
@@ -1977,7 +2166,7 @@ export const askAi = createServerFn({ method: "POST" })
             ? "Offer 5 concrete post ideas as a short list."
             : data.mode === "rewrite"
               ? "Rewrite the user's text so it sounds clearer and more human. Keep their meaning."
-              : "You are the quiet creative companion inside £pYSocial. Be brief, specific, and kind.";
+              : "You are the quiet creative companion inside £pY Social. Be brief, specific, and kind.";
     const messages = [
       { role: "system", content: `${instruction} Never invent that an action was saved in the app.` },
       ...prior.reverse().map((row) => ({ role: row.role, content: row.content })),

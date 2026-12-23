@@ -6,7 +6,7 @@ import { AuthProvider } from "@/lib/auth/provider";
 import { PreviewHostBridge } from "@/components/preview-host-bridge";
 import appCss from "../styles.css?url";
 
-const APP_NAME = "£pYSocial";
+const APP_NAME = "£pY Social";
 
 export const Route = createRootRoute({
   head: () => ({
@@ -16,7 +16,7 @@ export const Route = createRootRoute({
       { title: APP_NAME },
       {
         name: "description",
-        content: "£pYSocial — a grove for people, pictures, and a quiet AI.",
+        content: "£pY Social — a grove for people, pictures, and a quiet assistant.",
       },
       { name: "theme-color", content: "#1B241C" },
     ],

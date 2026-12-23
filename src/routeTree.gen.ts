@@ -13,6 +13,7 @@ import { Route as AppRouteImport } from './routes/_app'
 import { Route as LoginRouteImport } from './routes/login'
 import { Route as AppIndexRouteImport } from './routes/_app/index'
 import { Route as AppAiRouteImport } from './routes/_app/ai'
+import { Route as AppDeskRouteImport } from './routes/_app/desk'
 import { Route as AppEventsRouteImport } from './routes/_app/events'
 import { Route as AppExploreRouteImport } from './routes/_app/explore'
 import { Route as AppGroupsRouteImport } from './routes/_app/groups'
@@ -22,6 +23,7 @@ import { Route as AppNotificationsRouteImport } from './routes/_app/notification
 import { Route as AppReelsRouteImport } from './routes/_app/reels'
 import { Route as AppSavedRouteImport } from './routes/_app/saved'
 import { Route as AppSettingsRouteImport } from './routes/_app/settings'
+import { Route as AppVerifyRouteImport } from './routes/_app/verify'
 import { Route as AppGroupsSlugRouteImport } from './routes/_app/groups.$slug'
 import { Route as AppLiveRoomIdRouteImport } from './routes/_app/live.$roomId'
 import { Route as AppMessagesConversationIdRouteImport } from './routes/_app/messages.$conversationId'
@@ -46,6 +48,11 @@ const AppIndexRoute = AppIndexRouteImport.update({
 const AppAiRoute = AppAiRouteImport.update({
   id: '/ai',
   path: '/ai',
+  getParentRoute: () => AppRoute,
+} as any)
+const AppDeskRoute = AppDeskRouteImport.update({
+  id: '/desk',
+  path: '/desk',
   getParentRoute: () => AppRoute,
 } as any)
 const AppEventsRoute = AppEventsRouteImport.update({
@@ -93,6 +100,11 @@ const AppSettingsRoute = AppSettingsRouteImport.update({
   path: '/settings',
   getParentRoute: () => AppRoute,
 } as any)
+const AppVerifyRoute = AppVerifyRouteImport.update({
+  id: '/verify',
+  path: '/verify',
+  getParentRoute: () => AppRoute,
+} as any)
 const AppGroupsSlugRoute = AppGroupsSlugRouteImport.update({
   id: '/$slug',
   path: '/$slug',
@@ -129,6 +141,7 @@ export interface FileRoutesByFullPath {
   '/': typeof AppIndexRoute
   '/login': typeof LoginRoute
   '/ai': typeof AppAiRoute
+  '/desk': typeof AppDeskRoute
   '/events': typeof AppEventsRoute
   '/explore': typeof AppExploreRoute
   '/groups': typeof AppGroupsRouteWithChildren
@@ -138,6 +151,7 @@ export interface FileRoutesByFullPath {
   '/reels': typeof AppReelsRoute
   '/saved': typeof AppSavedRoute
   '/settings': typeof AppSettingsRoute
+  '/verify': typeof AppVerifyRoute
   '/groups/$slug': typeof AppGroupsSlugRoute
   '/live/$roomId': typeof AppLiveRoomIdRoute
   '/messages/$conversationId': typeof AppMessagesConversationIdRoute
@@ -148,6 +162,7 @@ export interface FileRoutesByFullPath {
 export interface FileRoutesByTo {
   '/login': typeof LoginRoute
   '/ai': typeof AppAiRoute
+  '/desk': typeof AppDeskRoute
   '/events': typeof AppEventsRoute
   '/explore': typeof AppExploreRoute
   '/groups': typeof AppGroupsRouteWithChildren
@@ -157,6 +172,7 @@ export interface FileRoutesByTo {
   '/reels': typeof AppReelsRoute
   '/saved': typeof AppSavedRoute
   '/settings': typeof AppSettingsRoute
+  '/verify': typeof AppVerifyRoute
   '/': typeof AppIndexRoute
   '/groups/$slug': typeof AppGroupsSlugRoute
   '/live/$roomId': typeof AppLiveRoomIdRoute
@@ -170,6 +186,7 @@ export interface FileRoutesById {
   '/_app': typeof AppRouteWithChildren
   '/login': typeof LoginRoute
   '/_app/ai': typeof AppAiRoute
+  '/_app/desk': typeof AppDeskRoute
   '/_app/events': typeof AppEventsRoute
   '/_app/explore': typeof AppExploreRoute
   '/_app/groups': typeof AppGroupsRouteWithChildren
@@ -179,6 +196,7 @@ export interface FileRoutesById {
   '/_app/reels': typeof AppReelsRoute
   '/_app/saved': typeof AppSavedRoute
   '/_app/settings': typeof AppSettingsRoute
+  '/_app/verify': typeof AppVerifyRoute
   '/_app/': typeof AppIndexRoute
   '/_app/groups/$slug': typeof AppGroupsSlugRoute
   '/_app/live/$roomId': typeof AppLiveRoomIdRoute
@@ -193,6 +211,7 @@ export interface FileRouteTypes {
     | '/'
     | '/login'
     | '/ai'
+    | '/desk'
     | '/events'
     | '/explore'
     | '/groups'
@@ -202,6 +221,7 @@ export interface FileRouteTypes {
     | '/reels'
     | '/saved'
     | '/settings'
+    | '/verify'
     | '/groups/$slug'
     | '/live/$roomId'
     | '/messages/$conversationId'
@@ -212,6 +232,7 @@ export interface FileRouteTypes {
   to:
     | '/login'
     | '/ai'
+    | '/desk'
     | '/events'
     | '/explore'
     | '/groups'
@@ -221,6 +242,7 @@ export interface FileRouteTypes {
     | '/reels'
     | '/saved'
     | '/settings'
+    | '/verify'
     | '/'
     | '/groups/$slug'
     | '/live/$roomId'
@@ -233,6 +255,7 @@ export interface FileRouteTypes {
     | '/_app'
     | '/login'
     | '/_app/ai'
+    | '/_app/desk'
     | '/_app/events'
     | '/_app/explore'
     | '/_app/groups'
@@ -242,6 +265,7 @@ export interface FileRouteTypes {
     | '/_app/reels'
     | '/_app/saved'
     | '/_app/settings'
+    | '/_app/verify'
     | '/_app/'
     | '/_app/groups/$slug'
     | '/_app/live/$roomId'
@@ -285,6 +309,13 @@ declare module '@tanstack/react-router' {
       path: '/ai'
       fullPath: '/ai'
       preLoaderRoute: typeof AppAiRouteImport
+      parentRoute: typeof AppRoute
+    }
+    '/_app/desk': {
+      id: '/_app/desk'
+      path: '/desk'
+      fullPath: '/desk'
+      preLoaderRoute: typeof AppDeskRouteImport
       parentRoute: typeof AppRoute
     }
     '/_app/events': {
@@ -348,6 +379,13 @@ declare module '@tanstack/react-router' {
       path: '/settings'
       fullPath: '/settings'
       preLoaderRoute: typeof AppSettingsRouteImport
+      parentRoute: typeof AppRoute
+    }
+    '/_app/verify': {
+      id: '/_app/verify'
+      path: '/verify'
+      fullPath: '/verify'
+      preLoaderRoute: typeof AppVerifyRouteImport
       parentRoute: typeof AppRoute
     }
     '/_app/groups/$slug': {
@@ -421,6 +459,7 @@ const AppMessagesRouteWithChildren = AppMessagesRoute._addFileChildren(
 
 interface AppRouteChildren {
   AppAiRoute: typeof AppAiRoute
+  AppDeskRoute: typeof AppDeskRoute
   AppEventsRoute: typeof AppEventsRoute
   AppExploreRoute: typeof AppExploreRoute
   AppGroupsRoute: typeof AppGroupsRouteWithChildren
@@ -430,6 +469,7 @@ interface AppRouteChildren {
   AppReelsRoute: typeof AppReelsRoute
   AppSavedRoute: typeof AppSavedRoute
   AppSettingsRoute: typeof AppSettingsRoute
+  AppVerifyRoute: typeof AppVerifyRoute
   AppIndexRoute: typeof AppIndexRoute
   AppLiveRoomIdRoute: typeof AppLiveRoomIdRoute
   AppPPostIdRoute: typeof AppPPostIdRoute
@@ -438,6 +478,7 @@ interface AppRouteChildren {
 
 const AppRouteChildren: AppRouteChildren = {
   AppAiRoute: AppAiRoute,
+  AppDeskRoute: AppDeskRoute,
   AppEventsRoute: AppEventsRoute,
   AppExploreRoute: AppExploreRoute,
   AppGroupsRoute: AppGroupsRouteWithChildren,
@@ -447,6 +488,7 @@ const AppRouteChildren: AppRouteChildren = {
   AppReelsRoute: AppReelsRoute,
   AppSavedRoute: AppSavedRoute,
   AppSettingsRoute: AppSettingsRoute,
+  AppVerifyRoute: AppVerifyRoute,
   AppIndexRoute: AppIndexRoute,
   AppLiveRoomIdRoute: AppLiveRoomIdRoute,
   AppPPostIdRoute: AppPPostIdRoute,

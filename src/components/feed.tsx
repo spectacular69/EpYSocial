@@ -3,7 +3,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Bookmark, Heart, MessageCircle, MoreHorizontal, Repeat2, Send, Trash2 } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
-import { Avatar, messageOf, timeAgo } from "@/components/brand";
+import { Avatar, Badge, messageOf, timeAgo } from "@/components/brand";
 import { useCreate } from "@/lib/social/create-store";
 import {
   addComment,
@@ -101,8 +101,9 @@ export function PostCard({ post }: { post: Post }) {
           <Avatar src={post.avatarUrl} name={post.displayName} />
         </Link>
         <div className="min-w-0 flex-1">
-          <Link to="/u/$username" params={{ username: post.username }} className="block truncate font-semibold">
+          <Link to="/u/$username" params={{ username: post.username }} className="flex items-center gap-1 truncate font-semibold">
             {post.displayName}
+            <Badge kind={post.badge} />
           </Link>
           <p className="truncate text-sm text-muted">
             @{post.username}

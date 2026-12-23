@@ -7,9 +7,24 @@ export function Mark({ className = "h-14 w-14" }: { className?: string }) {
 }
 
 export function Wordmark({ light = false, className = "" }: { light?: boolean; className?: string }) {
+  const mark = light ? "text-gold" : "text-clay";
+  const rest = light ? "text-on-photo" : "text-ink";
+  const quiet = light ? "text-on-photo/80" : "text-muted";
   return (
-    <span className={`font-display text-2xl tracking-tight whitespace-nowrap ${light ? "text-on-photo" : "text-ink"} ${className}`}>
-      <span className={light ? "text-gold" : "text-clay"}>£</span>pYSocial
+    <span className={`font-display text-2xl tracking-tight whitespace-nowrap ${rest} ${className}`}>
+      <span className={mark}>£</span>pY
+      <span className={`ml-1 font-sans text-[0.55em] font-medium tracking-normal ${quiet}`}>Social</span>
+    </span>
+  );
+}
+
+export function Badge({ kind }: { kind?: "none" | "blue" | "gold" | "founder" | null }) {
+  if (!kind || kind === "none") return null;
+  const label = kind === "founder" ? "Official founder of £pY" : kind === "gold" ? "Verified organization" : "Verified";
+  const tone = kind === "blue" ? "bg-[#2f6ea8] text-white" : "bg-gold text-ink";
+  return (
+    <span title={label} aria-label={label} className={`inline-grid h-4 w-4 shrink-0 place-items-center rounded-full text-[9px] font-black ${tone}`}>
+      {kind === "founder" ? "£" : "✓"}
     </span>
   );
 }

@@ -22,6 +22,8 @@ export type Profile = {
   friendStatus: "none" | "pending_out" | "pending_in" | "friends";
   blockedByMe: boolean;
   blockedMe: boolean;
+  badge: "none" | "blue" | "gold" | "founder";
+  canManage?: boolean;
   email: string | null;
 };
 
@@ -47,6 +49,7 @@ export type Post = {
   liked: boolean;
   saved: boolean;
   followingAuthor: boolean;
+  badge: "none" | "blue" | "gold" | "founder";
   poll: { options: PollOption[]; myOptionId: string | null } | null;
   repostOf: Post | null;
   repostUnavailable: boolean;

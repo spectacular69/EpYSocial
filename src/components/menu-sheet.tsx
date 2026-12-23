@@ -1,6 +1,7 @@
 import { Link } from "@tanstack/react-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
+  BadgeCheck,
   Ban,
   Bell,
   Bookmark,
@@ -148,6 +149,8 @@ export function MenuSheet({ open, onClose }: { open: boolean; onClose: () => voi
                     <span className="block text-xs text-muted">Change the key to this grove</span>
                   </span>
                 </button>
+                <Row icon={BadgeCheck} label="Verification" hint="Request a blue or gold mark" to="/verify" onClick={onClose} />
+                {me.data?.canManage ? <Row icon={Shield} label="Desk" hint="Review applications. Not shown on your profile." to="/desk" onClick={onClose} /> : null}
                 <button type="button" className="menu-row" onClick={() => void loadSessions()}>
                   <Shield className="size-4" />
                   <span>
@@ -292,7 +295,7 @@ function Row({
   icon: typeof Bell;
   label: string;
   hint?: string;
-  to: "/notifications" | "/saved" | "/groups" | "/events" | "/market" | "/ai" | "/u/$username";
+  to: "/notifications" | "/saved" | "/groups" | "/events" | "/market" | "/ai" | "/u/$username" | "/verify" | "/desk";
   params?: { username: string };
   hash?: string;
   onClick: () => void;
