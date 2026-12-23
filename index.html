@@ -1,0 +1,379 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>£pY Social — Demo view</title>
+  <link rel="icon" href="./mark.png" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,560;9..144,640&family=Outfit:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <style>
+    :root {
+      --paper: #121613; --ink: #f4efe6; --muted: #b3a89a; --line: #2c332c; --card: #1b211c;
+      --clay: #e07a4a; --moss: #8dcca3; --gold: #e2c07a; --soft: #1a2c22;
+      color-scheme: dark;
+    }
+    * { box-sizing: border-box; }
+    html, body { margin: 0; background: var(--paper); color: var(--ink); font-family: Outfit, sans-serif; }
+    button, input, textarea { font: inherit; color: inherit; }
+    button { cursor: pointer; }
+    a { color: inherit; text-decoration: none; }
+    img { max-width: 100%; display: block; }
+    .app { display: grid; min-height: 100vh; }
+    @media (min-width: 900px) { .app { grid-template-columns: 240px 1fr; } }
+    .side { display: none; border-right: 1px solid var(--line); padding: 22px 14px; position: sticky; top: 0; height: 100vh; }
+    @media (min-width: 900px) { .side { display: flex; flex-direction: column; gap: 6px; } }
+    .brand { display: flex; align-items: center; gap: 10px; padding: 0 8px 16px; }
+    .brand img { width: 42px; height: 42px; object-fit: contain; }
+    .brand strong { font-family: Fraunces, serif; font-size: 28px; font-weight: 560; }
+    .brand strong span { color: var(--gold); }
+    .navbtn, .dockbtn, .iconbtn, .chip, .send, .primary, .ghost {
+      border: 0; background: transparent;
+    }
+    .navbtn { display: flex; width: 100%; align-items: center; gap: 10px; border-radius: 14px; padding: 10px 12px; color: var(--muted); text-align: left; }
+    .navbtn.on, .navbtn:hover { background: var(--card); color: var(--ink); }
+    .leave { margin-top: auto; color: var(--muted); font-size: 13px; padding: 10px 12px; }
+    .main { max-width: 680px; margin: 0 auto; width: 100%; padding-bottom: 108px; }
+    .banner { margin: 12px 16px 0; border-radius: 16px; background: var(--soft); color: var(--moss); padding: 10px 14px; font-size: 13px; }
+    .top { display: flex; align-items: center; gap: 10px; padding: 14px 16px 6px; }
+    .top h1 { margin: 0; font-family: Fraunces, serif; font-size: 34px; font-weight: 560; }
+    .kicker { margin: 0; color: var(--gold); letter-spacing: .14em; text-transform: uppercase; font-size: 11px; }
+    .iconbtn { width: 40px; height: 40px; border-radius: 999px; background: var(--card); }
+    .stories { display: flex; gap: 14px; overflow-x: auto; padding: 8px 16px 14px; }
+    .story { border: 0; background: transparent; color: var(--muted); font-size: 12px; text-align: center; }
+    .ring { width: 68px; height: 68px; border-radius: 999px; padding: 3px; background: linear-gradient(140deg, var(--gold), var(--moss)); }
+    .ring i { display: grid; place-items: center; width: 100%; height: 100%; border-radius: inherit; background: var(--paper); font-style: normal; font-weight: 700; color: var(--ink); }
+    .card { margin: 0 16px 16px; background: var(--card); border-radius: 22px; overflow: hidden; }
+    .who { display: flex; gap: 10px; align-items: center; padding: 12px; }
+    .ava { width: 42px; height: 42px; border-radius: 999px; display: grid; place-items: center; font-weight: 700; flex: none; }
+    .ava img { width: 100%; height: 100%; object-fit: contain; }
+    .who .meta { min-width: 0; flex: 1; }
+    .who strong { display: flex; gap: 6px; align-items: center; }
+    .who p, .quiet { margin: 0; color: var(--muted); font-size: 13px; }
+    .badge { font-size: 11px; border-radius: 999px; padding: 1px 6px; }
+    .badge.founder { background: var(--gold); color: #2a140e; }
+    .badge.blue { background: #7eb6ff; color: #102033; }
+    .badge.gold { background: #e2c07a; color: #2a140e; }
+    .photo { width: 100%; height: 420px; object-fit: cover; background: #243028; }
+    .body { padding: 12px 14px 4px; line-height: 1.45; }
+    .actions { display: flex; gap: 4px; padding: 4px 8px 10px; }
+    .actions button { display: flex; align-items: center; gap: 6px; padding: 8px 10px; border-radius: 999px; }
+    .actions button.on { color: var(--clay); }
+    .actions button.saved { color: var(--gold); }
+    .counts { padding: 0 14px 12px; font-size: 14px; }
+    .counts button { background: none; border: 0; color: var(--muted); padding: 0; }
+    .chiprow { display: flex; gap: 8px; overflow-x: auto; padding: 0 16px 12px; }
+    .chip { border-radius: 999px; padding: 8px 12px; background: var(--card); color: var(--muted); white-space: nowrap; }
+    .chip.on { background: var(--moss); color: #102117; }
+    .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; padding: 0 16px 16px; }
+    .tile { position: relative; height: 220px; border-radius: 18px; overflow: hidden; border: 0; padding: 0; text-align: left; color: white; }
+    .tile img { width: 100%; height: 100%; object-fit: cover; }
+    .tile span { position: absolute; left: 10px; bottom: 10px; text-shadow: 0 1px 6px #000; }
+    .dock { position: fixed; left: 0; right: 0; bottom: 0; display: flex; justify-content: space-around; gap: 6px; margin: 0 auto; max-width: 520px; background: #f4efe6; color: #1b241c; border-radius: 28px 28px 0 0; padding: 10px 8px 16px; }
+    @media (min-width: 900px) { .dock { display: none; } }
+    .dockbtn { font-size: 12px; display: grid; justify-items: center; gap: 2px; }
+    .dockbtn.on { color: #2f6b45; font-weight: 700; }
+    .plus { width: 42px; height: 42px; border-radius: 999px; background: var(--gold); color: #2a140e; display: grid; place-items: center; font-size: 26px; }
+    .sheet, .viewer { position: fixed; inset: 0; background: rgba(0,0,0,.55); display: grid; align-items: end; z-index: 20; }
+    .panel { background: var(--card); border-radius: 24px 24px 0 0; padding: 14px 16px 24px; max-height: 82vh; overflow: auto; width: min(680px, 100%); margin: 0 auto; }
+    .comment { display: flex; gap: 10px; padding: 10px 0; border-bottom: 1px solid var(--line); }
+    .rowline { display: flex; gap: 8px; margin-top: 12px; }
+    .field, textarea, input[type="text"], input[type="search"] { width: 100%; border: 1px solid var(--line); background: var(--paper); border-radius: 14px; padding: 12px 14px; }
+    .primary { background: var(--clay); color: #2a140e; border-radius: 999px; padding: 10px 16px; font-weight: 700; }
+    .ghost { border-radius: 999px; padding: 10px 14px; background: var(--paper); }
+    .msg { display: flex; gap: 10px; align-items: center; width: 100%; background: transparent; border: 0; text-align: left; padding: 12px 16px; }
+    .bubble { max-width: 78%; padding: 10px 12px; border-radius: 16px; margin: 6px 16px; background: var(--card); }
+    .bubble.me { margin-left: auto; background: var(--soft); }
+    .poll { margin: 0 14px 12px; display: grid; gap: 8px; }
+    .poll button { position: relative; overflow: hidden; text-align: left; border-radius: 12px; border: 1px solid var(--line); background: transparent; padding: 10px 12px; }
+    .poll i { position: absolute; inset: 0 auto 0 0; background: var(--soft); font-style: normal; }
+    .poll em { position: relative; font-style: normal; display: flex; justify-content: space-between; }
+    .cover { height: 180px; background: url("./forest.jpg") center/cover; }
+    .profile-head { margin-top: -42px; padding: 0 16px 8px; }
+    .reel { height: calc(100vh - 150px); margin: 0 16px; border-radius: 24px; overflow: hidden; position: relative; background: #000; }
+    .reel img { width: 100%; height: 100%; object-fit: cover; opacity: .9; }
+    .reel .cap { position: absolute; left: 16px; right: 70px; bottom: 24px; }
+    .reel .sideacts { position: absolute; right: 12px; bottom: 24px; display: grid; gap: 12px; }
+    .note { margin: 0 16px 10px; background: var(--card); border-radius: 16px; padding: 12px 14px; }
+    .bar { height: 8px; background: var(--soft); border-radius: 99px; overflow: hidden; }
+    .bar span { display: block; height: 100%; background: var(--moss); }
+    .viewer { align-items: center; background: #000; }
+    .viewer img { max-height: 80vh; width: min(480px, 100%); object-fit: cover; }
+  </style>
+</head>
+<body>
+  <div id="app"></div>
+  <script>
+    const people = {
+      epy: { name: "£pY", user: "epy", badge: "founder", mark: true, bio: "Official founder of £pY Social. The grove is open." },
+      mara: { name: "Mara Okonkwo", user: "mara", badge: "blue", color: "#8a4b32", bio: "Walks after rain. Moss, film, and late tea." },
+      ivo: { name: "Ivo Hart", user: "ivo", badge: "none", color: "#2f5b45", bio: "Keeps a small path journal." },
+      nia: { name: "Nia Bell", user: "nia", badge: "gold", color: "#8a6a2f", bio: "North Trail Co. Maps and gatherings." },
+      jun: { name: "Jun Park", user: "jun", badge: "none", color: "#3d4a68", bio: "Records the quiet parts." }
+    };
+    const state = {
+      screen: "home",
+      profile: "epy",
+      thread: "mara",
+      story: null,
+      commentsFor: null,
+      composer: false,
+      tab: "foryou",
+      q: "",
+      following: { mara: true, nia: true },
+      posts: [
+        { id: "p1", user: "epy", time: "2h", photo: "forest.jpg", focus: "center", text: "The path after rain. Come walk it.", likes: 128, liked: true, comments: [
+          { user: "mara", text: "The moss on that stump looks soft enough to sit.", likes: 12 },
+          { user: "ivo", text: "Saving this path for Sunday.", likes: 4 },
+          { user: "nia", text: "The light in the second tree.", likes: 9 }
+        ], reposts: 6, saved: false, views: 2400 },
+        { id: "p2", user: "mara", time: "5h", photo: "tall.jpg", focus: "center top", text: "Brought the field notes. Which trail tomorrow?", likes: 86, liked: false, poll: [
+          { label: "Cedar loop", votes: 18 },
+          { label: "River stones", votes: 11 },
+          { label: "Stay for tea", votes: 7 }
+        ], voted: null, comments: [{ user: "jun", text: "River stones, if the water is low.", likes: 3 }], reposts: 1, saved: true, views: 980 },
+        { id: "p3", user: "nia", time: "1d", photo: "forest.jpg", focus: "left", text: "North Trail Co. is opening Saturday seats. Twelve people, no more.", likes: 64, liked: false, comments: [{ user: "epy", text: "Hold two seats for the grove.", likes: 5 }], reposts: 4, saved: false, views: 1500 },
+        { id: "p4", user: "jun", time: "1d", photo: "", text: "A reel without a speech. Just the creek for forty seconds.", likes: 41, liked: false, comments: [], reposts: 2, saved: false, views: 3200, reel: true }
+      ],
+      threads: {
+        mara: [{ from: "mara", text: "Are you still walking after six?" }, { from: "me", text: "Yes. I'll be at the stump." }],
+        nia: [{ from: "nia", text: "The Saturday grove has two seats left." }],
+        ivo: [{ from: "ivo", text: "I left the field notes on your profile." }]
+      },
+      notices: [
+        { user: "mara", text: "liked your post", time: "12m" },
+        { user: "nia", text: "asked to join North Trail", time: "1h" },
+        { user: "jun", text: "replied to a comment", time: "3h" }
+      ]
+    };
+
+    const screens = ["home", "explore", "reels", "messages", "groups", "ai", "notices", "events", "market", "saved", "time"];
+    const nav = [
+      ["home", "Home"], ["explore", "Explore"], ["reels", "Reels"], ["messages", "Messages"],
+      ["groups", "Groves"], ["ai", "£pYAI"], ["notices", "Notices"], ["events", "Gatherings"],
+      ["market", "Market"], ["saved", "Saved"], ["time", "Time"]
+    ];
+
+    function badge(kind) {
+      if (kind === "founder") return `<span class="badge founder">£</span>`;
+      if (kind === "blue") return `<span class="badge blue">✓</span>`;
+      if (kind === "gold") return `<span class="badge gold">✓</span>`;
+      return "";
+    }
+    function ava(user, size) {
+      const person = people[user];
+      if (!person) return "";
+      if (person.mark) return `<span class="ava" style="width:${size}px;height:${size}px;background:#241c12"><img src="./mark.png" alt=""></span>`;
+      return `<span class="ava" style="width:${size}px;height:${size}px;background:${person.color}">${person.name[0]}</span>`;
+    }
+    function postBy(id) { return state.posts.find((post) => post.id === id); }
+    function esc(value) { return String(value).replace(/[&<>]/g, (ch) => ({ "&": "&", "<": "<", ">": ">" }[ch])); }
+
+    function card(post) {
+      const person = people[post.user];
+      const photo = post.photo ? `<img class="photo" src="./${post.photo}" alt="" style="object-position:${post.focus || "center"}">` : "";
+      const poll = post.poll ? `<div class="poll">${post.poll.map((option, index) => {
+        const total = post.poll.reduce((sum, item) => sum + item.votes, 0) || 1;
+        const pct = Math.round((option.votes / total) * 100);
+        return `<button data-vote="${post.id}:${index}"><i style="width:${pct}%"></i><em><span>${esc(option.label)}</span><span>${pct}%</span></em></button>`;
+      }).join("")}</div>` : "";
+      return `<article class="card">
+        <button class="who" data-profile="${post.user}">
+          ${ava(post.user, 42)}
+          <span class="meta"><strong>${esc(person.name)} ${badge(person.badge)}</strong><p>@${person.user} · ${post.time}${post.reel ? " · Reel" : ""}</p></span>
+        </button>
+        ${photo}
+        <div class="body">${esc(post.text)}</div>
+        ${poll}
+        <div class="actions">
+          <button data-like="${post.id}" class="${post.liked ? "on" : ""}">♥ ${post.likes}</button>
+          <button data-comments="${post.id}">💬 ${post.comments.length}</button>
+          <button data-repost="${post.id}">↻ ${post.reposts}</button>
+          <button data-save="${post.id}" class="${post.saved ? "saved" : ""}">🔖</button>
+        </div>
+        <div class="counts">${post.likes} likes · <button data-comments="${post.id}">${post.comments.length} comments</button> · ${post.views.toLocaleString()} views</div>
+      </article>`;
+    }
+
+    function home() {
+      const tabs = ["foryou", "following", "friends", "communities"].map((tab) =>
+        `<button class="chip ${state.tab === tab ? "on" : ""}" data-tab="${tab}">${tab === "foryou" ? "For you" : tab[0].toUpperCase() + tab.slice(1)}</button>`).join("");
+      let posts = state.posts;
+      if (state.tab === "following") posts = posts.filter((post) => state.following[post.user] || post.user === "epy");
+      if (state.tab === "communities") posts = posts.filter((post) => post.user === "nia");
+      return `<div class="stories">
+        ${["epy", "mara", "ivo", "nia", "jun"].map((user) => `<button class="story" data-story="${user}"><span class="ring"><i>${people[user].mark ? "£" : people[user].name[0]}</i></span>${people[user].mark ? "You" : people[user].name.split(" ")[0]}</button>`).join("")}
+      </div><div class="chiprow">${tabs}</div>${posts.map(card).join("")}`;
+    }
+
+    function explore() {
+      const q = state.q.toLowerCase();
+      const found = state.posts.filter((post) => !q || post.text.toLowerCase().includes(q) || people[post.user].name.toLowerCase().includes(q));
+      return `<div class="top"><div><p class="kicker">Look</p><h1>Explore</h1></div></div>
+        <form id="find" style="padding:0 16px 12px"><input id="q" name="q" type="search" placeholder="Search the sample grove" value="${esc(state.q)}"></form>
+        <div class="grid">${found.map((post) => `<button class="tile" data-comments="${post.id}">${post.photo ? `<img src="./${post.photo}" alt="" style="object-position:${post.focus || "center"}">` : `<img src="./tall.jpg" alt="">`}<span>♥ ${post.likes}</span></button>`).join("")}</div>
+        ${found.map(card).join("")}`;
+    }
+
+    function reels() {
+      const reel = state.posts.find((post) => post.reel) || state.posts[0];
+      const person = people[reel.user];
+      return `<div class="top"><div><p class="kicker">Short</p><h1>Reels</h1></div></div>
+        <div class="reel"><img src="./tall.jpg" alt=""><div class="cap"><strong>${esc(person.name)}</strong><p>${esc(reel.text)}</p></div>
+        <div class="sideacts"><button class="iconbtn" data-like="${reel.id}">♥</button><button class="iconbtn" data-comments="${reel.id}">💬</button></div></div>`;
+    }
+
+    function messages() {
+      return `<div class="top"><div><p class="kicker">Quiet</p><h1>Messages</h1></div></div>
+        ${Object.keys(state.threads).map((user) => `<button class="msg" data-thread="${user}">${ava(user, 48)}<span><strong>${esc(people[user].name)}</strong><p class="quiet">${esc(state.threads[user].at(-1).text)}</p></span></button>`).join("")}`;
+    }
+
+    function thread() {
+      const user = state.thread;
+      return `<div class="top"><button class="ghost" data-go="messages">Back</button><div><h1 style="font-size:28px">${esc(people[user].name)}</h1></div></div>
+        ${state.threads[user].map((line) => `<div class="bubble ${line.from === "me" ? "me" : ""}">${esc(line.text)}</div>`).join("")}
+        <form id="reply" class="rowline" style="padding:0 16px"><input name="text" type="text" placeholder="Write a message" required><button class="primary">Send</button></form>`;
+    }
+
+    function profile() {
+      const person = people[state.profile];
+      const mine = state.posts.filter((post) => post.user === state.profile);
+      const on = state.following[state.profile];
+      return `<div class="cover"></div><div class="profile-head">${ava(state.profile, 84)}
+        <h1 style="font-family:Fraunces,serif;margin:8px 0 0">${esc(person.name)} ${badge(person.badge)}</h1>
+        <p class="quiet">@${person.user}</p><p>${esc(person.bio)}</p>
+        ${state.profile === "epy" ? `<p class="quiet">Official founder · sample account</p>` : `<button class="primary" data-follow="${state.profile}">${on ? "Following" : "Follow"}</button>`}
+        <p class="quiet">${mine.length} posts · this is sample data</p></div>${mine.map(card).join("") || `<p class="quiet" style="padding:16px">No sample posts yet.</p>`}`;
+    }
+
+    function groups() {
+      return `<div class="top"><div><p class="kicker">Together</p><h1>Groves</h1></div></div>
+        <article class="card"><div class="who">${ava("nia", 42)}<span class="meta"><strong>North Trail</strong><p>48 members · you are in</p></span></div><div class="body">Saturday walk. Twelve seats. Bring nothing loud.</div></article>
+        <article class="card"><div class="who">${ava("mara", 42)}<span class="meta"><strong>After Rain</strong><p>19 members</p></span></div><div class="body">Notes, moss, and the path behind the cedars.</div></article>`;
+    }
+    function events() {
+      return `<div class="top"><div><p class="kicker">Gather</p><h1>Gatherings</h1></div></div>
+        <article class="card"><div class="body"><strong>Saturday path</strong><p class="quiet">North Trail · 12 seats · sample</p><p>Meet at the second cedar. No tickets, no payment in this demo.</p></div></article>`;
+    }
+    function market() {
+      return `<div class="top"><div><p class="kicker">Trade</p><h1>Market</h1></div></div>
+        <article class="card"><img class="photo" src="./forest.jpg" alt="" style="height:220px"><div class="body"><strong>Field notebook</strong><p>Sample listing from Nia. No checkout here.</p></div></article>`;
+    }
+    function saved() {
+      const posts = state.posts.filter((post) => post.saved);
+      return `<div class="top"><div><p class="kicker">Kept</p><h1>Saved</h1></div></div>${posts.map(card).join("") || `<p class="quiet" style="padding:16px">Save a sample post and it stays on this page until you refresh.</p>`}`;
+    }
+    function notices() {
+      return `<div class="top"><div><p class="kicker">News</p><h1>Notices</h1></div></div>${state.notices.map((item) => `<div class="note">${ava(item.user, 36)} <strong>${esc(people[item.user].name)}</strong> ${esc(item.text)} <span class="quiet">${item.time}</span></div>`).join("")}`;
+    }
+    function time() {
+      const rows = [["Feed", 72], ["Reels", 40], ["Messenger", 18], ["Explore", 9], ["Communities", 6]];
+      return `<div class="top"><div><p class="kicker">Sample only</p><h1>Time</h1></div></div>
+        <p class="quiet" style="padding:0 16px 10px">These bars are an example of the screen, not your account. Your real time is in the app, under Time.</p>
+        <section class="card" style="padding:14px">${rows.map(([label, n]) => `<p>${label}</p><div class="bar"><span style="width:${n}%"></span></div><p class="quiet">${n} sample minutes</p>`).join("")}</section>`;
+    }
+    function ai() {
+      return `<div class="top"><div><p class="kicker">Companion</p><h1>£pYAI</h1></div></div>
+        <article class="card"><div class="body"><p class="quiet">Sample reply, not a live model.</p><p>Write the caption as if you were standing on the path: short, specific, and without a sales voice.</p></div></article>
+        <form id="ask" class="rowline" style="padding:0 16px"><input name="text" type="text" placeholder="Ask for a caption" required><button class="primary">Ask</button></form><div id="answer"></div>`;
+    }
+
+    function shell(body) {
+      const title = { home: ["The grove", "Home"], profile: ["Person", people[state.profile].name] }[state.screen];
+      const head = state.screen === "home" ? `<div class="top"><img src="./mark.png" alt="" width="36" height="36"><div><p class="kicker">${title[0]}</p><h1>${title[1]}</h1></div><span style="flex:1"></span><button class="iconbtn" data-go="notices">◔</button><button class="iconbtn" data-go="messages">✉</button></div>` : "";
+      return `<div class="app"><aside class="side"><div class="brand"><img src="./mark.png" alt=""><strong><span>£</span>pY</strong></div>
+        ${nav.map(([id, label]) => `<button class="navbtn ${state.screen === id ? "on" : ""}" data-go="${id}">${label}</button>`).join("")}
+        <a class="leave" href="/">Leave the demo</a></aside>
+        <main class="main"><div class="banner">Demo view. These people, posts, likes, and comments are samples so you can look around. Nothing is saved to your account.</div>${head}${body}</main></div>
+        <nav class="dock">${[["home","Home"],["explore","Explore"],["reels","Reels"],["messages","Messages"],["groups","Groves"]].map(([id, label]) => `<button class="dockbtn ${state.screen === id ? "on" : ""}" data-go="${id}">${label}</button>`).join("")}</nav>
+        ${state.commentsFor ? comments(state.commentsFor) : ""}${state.story ? story(state.story) : ""}${state.composer ? composer() : ""}`;
+    }
+
+    function comments(id) {
+      const post = postBy(id);
+      return `<div class="sheet"><div class="panel"><button class="ghost" data-close="comments">Close</button><h2>Comments</h2>
+        ${post.comments.map((item) => `<div class="comment">${ava(item.user, 36)}<div><strong>${esc(people[item.user].name)}</strong><p>${esc(item.text)}</p><p class="quiet">♥ ${item.likes}</p></div></div>`).join("") || `<p class="quiet">No comments yet.</p>`}
+        <form id="comment" class="rowline"><input name="text" type="text" placeholder="Add a comment" required><button class="primary">Post</button></form></div></div>`;
+    }
+    function story(user) {
+      const person = people[user];
+      return `<div class="viewer"><button class="ghost" data-close="story" style="position:absolute;top:16px;right:16px">Close</button><div><img src="./${user === "jun" ? "tall.jpg" : "forest.jpg"}" alt=""><p>${esc(person.name)} · sample story</p></div></div>`;
+    }
+    function composer() {
+      return `<div class="sheet"><form id="compose" class="panel"><button class="ghost" type="button" data-close="composer">Close</button><h2>New sample post</h2><textarea name="text" required placeholder="What do you want to show in the demo?"></textarea><button class="primary" style="margin-top:10px">Add to this demo</button></form></div>`;
+    }
+
+    function draw() {
+      const body = {
+        home, explore, reels, messages, thread, profile, groups, events, market, saved, notices, time, ai
+      }[state.screen]();
+      document.getElementById("app").innerHTML = shell(body);
+      const find = document.getElementById("find");
+      if (find) find.addEventListener("submit", (event) => { event.preventDefault(); state.q = find.q.value; draw(); });
+      const comment = document.getElementById("comment");
+      if (comment) comment.addEventListener("submit", (event) => {
+        event.preventDefault();
+        postBy(state.commentsFor).comments.push({ user: "epy", text: comment.text.value, likes: 0 });
+        draw();
+      });
+      const reply = document.getElementById("reply");
+      if (reply) reply.addEventListener("submit", (event) => {
+        event.preventDefault();
+        state.threads[state.thread].push({ from: "me", text: reply.text.value });
+        draw();
+      });
+      const compose = document.getElementById("compose");
+      if (compose) compose.addEventListener("submit", (event) => {
+        event.preventDefault();
+        state.posts.unshift({ id: "n" + Date.now(), user: "epy", time: "now", photo: "forest.jpg", text: compose.text.value, likes: 0, liked: false, comments: [], reposts: 0, saved: false, views: 1 });
+        state.composer = false;
+        state.screen = "home";
+        draw();
+      });
+      const ask = document.getElementById("ask");
+      if (ask) ask.addEventListener("submit", (event) => {
+        event.preventDefault();
+        document.getElementById("answer").innerHTML = `<article class="card"><div class="body"><p class="quiet">Sample reply</p><p>After the rain, the path kept the light. I walked until the cedars got quiet.</p></div></article>`;
+      });
+    }
+
+    document.body.addEventListener("click", (event) => {
+      const node = event.target.closest("[data-go],[data-like],[data-comments],[data-save],[data-profile],[data-story],[data-thread],[data-tab],[data-follow],[data-vote],[data-close],[data-repost]");
+      if (!node) {
+        if (event.target.classList.contains("sheet") || event.target.classList.contains("viewer")) {
+          state.commentsFor = null; state.story = null; state.composer = false; draw();
+        }
+        return;
+      }
+      if (node.dataset.go) {
+        if (node.dataset.go === "compose") state.composer = true;
+        else { state.screen = node.dataset.go; state.commentsFor = null; }
+      }
+      if (node.dataset.like) { const post = postBy(node.dataset.like); post.liked = !post.liked; post.likes += post.liked ? 1 : -1; }
+      if (node.dataset.save) { postBy(node.dataset.save).saved = !postBy(node.dataset.save).saved; }
+      if (node.dataset.repost) { const post = postBy(node.dataset.repost); post.reposts += 1; }
+      if (node.dataset.comments) state.commentsFor = node.dataset.comments;
+      if (node.dataset.profile) { state.profile = node.dataset.profile; state.screen = "profile"; }
+      if (node.dataset.story) state.story = node.dataset.story;
+      if (node.dataset.thread) { state.thread = node.dataset.thread; state.screen = "thread"; }
+      if (node.dataset.tab) state.tab = node.dataset.tab;
+      if (node.dataset.follow) state.following[node.dataset.follow] = !state.following[node.dataset.follow];
+      if (node.dataset.vote) {
+        const [id, index] = node.dataset.vote.split(":");
+        const post = postBy(id);
+        if (post.voted == null) { post.poll[Number(index)].votes += 1; post.voted = Number(index); }
+      }
+      if (node.dataset.close) {
+        if (node.dataset.close === "comments") state.commentsFor = null;
+        if (node.dataset.close === "story") state.story = null;
+        if (node.dataset.close === "composer") state.composer = false;
+      }
+      draw();
+    });
+
+    document.body.insertAdjacentHTML("beforeend", `<button id="make" style="position:fixed;right:18px;bottom:92px;z-index:5" class="plus" data-go="compose">+</button>`);
+    draw();
+  </script>
+</body>
+</html>
