@@ -1,9 +1,11 @@
 import { Link } from "@tanstack/react-router";
-import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
+  Ban,
   Bell,
   Bookmark,
   CalendarDays,
+  Clock,
   KeyRound,
   Lock,
   LogOut,
@@ -18,7 +20,8 @@ import { useEffect, useState } from "react";
 import { toast } from "sonner";
 import { Avatar, messageOf } from "@/components/brand";
 import { authClient, signOut } from "@/lib/auth/client";
-import { getMe, updateProfile } from "@/lib/social/server";
+import { getMe, listBlocked, setBlock, updateProfile } from "@/lib/social/server";
+import { formatSpent, readTime, writeTime } from "@/components/time-keeper";
 
 type Theme = "light" | "dark" | "system";
 type SessionRow = {
@@ -45,7 +48,7 @@ export function MenuSheet({ open, onClose }: { open: boolean; onClose: () => voi
   const qc = useQueryClient();
   const me = useQuery({ queryKey: ["me"], queryFn: () => getMe(), enabled: open });
   const [theme, setTheme] = useState<Theme>("system");
-  const [panel, setPanel] = useState<"home" | "login" | "password" | "activity">("home");
+  const [panel, setPanel] = useState<"home" | "login" | "password" | "activity" | "blocked" | "time">("home");
   const [current, setCurrent] = useState("");
   const [next, setNext] = useState("");
   const [sessions, setSessions] = useState<SessionRow[] | null>(null);
@@ -153,13 +156,29 @@ export function MenuSheet({ open, onClose }: { open: boolean; onClose: () => voi
                   </span>
                 </button>
               </Group>
+              <Group title="Care">
+                <button type="button" className="menu-row" onClick={() => setPanel("time")}>
+                  <Clock className="size-4" />
+                  <span>
+                    <span className="block font-semibold">Time</span>
+                    <span className="block text-xs text-muted">How long you've been here today, and a daily limit</span>
+                  </span>
+                </button>
+                <button type="button" className="menu-row" onClick={() => setPanel("blocked")}>
+                  <Ban className="size-4" />
+                  <span>
+                    <span className="block font-semibold">Blocked</span>
+                    <span className="block text-xs text-muted">People who can't see you, and you can't see them</span>
+                  </span>
+                </button>
+              </Group>
               <Group title="Activity">
                 <Row icon={Bell} label="Notices" to="/notifications" onClick={onClose} />
                 <Row icon={Bookmark} label="Saved" to="/saved" onClick={onClose} />
                 <Row icon={Users} label="Groves" to="/groups" onClick={onClose} />
                 <Row icon={CalendarDays} label="Gatherings" to="/events" onClick={onClose} />
                 <Row icon={Store} label="Market" to="/market" onClick={onClose} />
-                <Row icon={Sparkles} label="AI Space" to="/ai" onClick={onClose} />
+                <Row icon={Sparkles} label="£pYAI" to="/ai" onClick={onClose} />
               </Group>
               <Group title="Light">
                 <div className="flex gap-2 px-1">
@@ -216,6 +235,8 @@ export function MenuSheet({ open, onClose }: { open: boolean; onClose: () => voi
             </Panel>
           ) : null}
 
+          {panel === "time" ? <TimePanel userId={me.data?.userId} onBack={() => setPanel("home")} /> : null}
+          {panel === "blocked" ? <BlockedPanel onBack={() => setPanel("home")} onClose={onClose} /> : null}
           {panel === "activity" ? (
             <Panel title="Login activity" onBack={() => setPanel("home")}>
               {sessions === null ? <p className="text-sm text-muted">Looking up devices…</p> : null}
@@ -294,6 +315,82 @@ function Panel({ title, onBack, children }: { title: string; onBack: () => void;
       <h2 className="font-display text-3xl">{title}</h2>
       {children}
     </section>
+  );
+}
+
+function TimePanel({ userId, onBack }: { userId?: string; onBack: () => void }) {
+  const [limit, setLimit] = useState(0);
+  const [spent, setSpent] = useState("Under a minute");
+  useEffect(() => {
+    if (!userId) return;
+    const state = readTime(userId);
+    setLimit(state.limitMin);
+    setSpent(formatSpent(state.seconds));
+  }, [userId]);
+  const choices = [0, 15, 30, 45, 60, 120];
+  return (
+    <Panel title="Time" onBack={onBack}>
+      <p className="text-sm text-muted">Today in the grove, on this device.</p>
+      <p className="font-display text-4xl">{spent}</p>
+      <p className="text-sm font-semibold">Daily limit</p>
+      <div className="grid grid-cols-3 gap-2">
+        {choices.map((minutes) => (
+          <button
+            key={minutes}
+            type="button"
+            className={`btn ${limit === minutes ? "btn-moss" : "btn-ghost"}`}
+            onClick={() => {
+              if (!userId) return;
+              const state = readTime(userId);
+              state.limitMin = minutes;
+              state.snoozeUntil = 0;
+              writeTime(userId, state);
+              setLimit(minutes);
+            }}
+          >
+            {minutes === 0 ? "Off" : minutes < 60 ? `${minutes}m` : `${minutes / 60}h`}
+          </button>
+        ))}
+      </div>
+      <p className="text-xs text-muted">When the limit arrives, the grove asks if you want to stay. It never locks you out.</p>
+    </Panel>
+  );
+}
+
+function BlockedPanel({ onBack, onClose }: { onBack: () => void; onClose: () => void }) {
+  const qc = useQueryClient();
+  const people = useQuery({ queryKey: ["blocked"], queryFn: () => listBlocked() });
+  const unblock = useMutation({
+    mutationFn: (userId: string) => setBlock({ data: { userId, on: false } }),
+    onSuccess: async () => {
+      toast.success("Unblocked");
+      await qc.invalidateQueries({ queryKey: ["blocked"] });
+      await qc.invalidateQueries({ queryKey: ["feed"] });
+    },
+    onError: (error) => toast.error(messageOf(error)),
+  });
+  return (
+    <Panel title="Blocked" onBack={onBack}>
+      <p className="text-sm text-muted">They won't see your posts, stories, or messages, and you won't see theirs. They are not told.</p>
+      {people.isLoading ? <p className="text-sm text-muted">Loading…</p> : null}
+      {people.data?.length === 0 ? <p className="text-sm text-muted">You haven't blocked anyone.</p> : null}
+      <ul className="space-y-2">
+        {people.data?.map((person) => (
+          <li key={person.userId} className="flex items-center gap-2 rounded-2xl bg-card p-3 ring-1 ring-line">
+            <Link to="/u/$username" params={{ username: person.username }} onClick={onClose}>
+              <Avatar src={person.avatarUrl} name={person.displayName} className="h-10 w-10" />
+            </Link>
+            <span className="min-w-0 flex-1">
+              <span className="block truncate font-semibold">{person.displayName}</span>
+              <span className="block truncate text-xs text-muted">@{person.username}</span>
+            </span>
+            <button type="button" className="btn btn-ghost px-3" disabled={unblock.isPending} onClick={() => unblock.mutate(person.userId)}>
+              Unblock
+            </button>
+          </li>
+        ))}
+      </ul>
+    </Panel>
   );
 }
 

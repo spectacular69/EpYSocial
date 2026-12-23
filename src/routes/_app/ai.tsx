@@ -34,19 +34,19 @@ function AiPage() {
   });
   return (
     <div className="mx-auto flex min-h-[70dvh] max-w-xl flex-col px-4 py-5">
-      <h1 className="font-display text-4xl">AI Space</h1>
+      <h1 className="font-display text-4xl">£pYAI</h1>
       <p className="mt-1 text-muted">Captions, ideas, rewrites. Nothing is sent until you ask.</p>
       <div className="mt-4 flex-1 space-y-3">
         {history.isLoading ? <p className="text-muted">Loading your notes…</p> : null}
         {!history.data?.length && !ask.isPending ? (
           <div className="grove px-5 py-8 text-center">
             <Mark className="mx-auto h-24 w-24" />
-            <p className="mt-3 font-display text-2xl">How can the grove help?</p>
+            <p className="mt-3 font-display text-2xl">What should £pYAI help with?</p>
           </div>
         ) : null}
         {history.data?.map((turn) => (
           <div key={turn.id} className={`rounded-2xl px-4 py-3 ${turn.role === "assistant" ? "bg-moss-soft" : "bg-card border border-line"}`}>
-            <p className="text-xs font-semibold uppercase tracking-wide text-muted">{turn.role === "assistant" ? "£pY" : "You"}</p>
+            <p className="text-xs font-semibold uppercase tracking-wide text-muted">{turn.role === "assistant" ? "£pYAI" : "You"}</p>
             <p className="mt-1 whitespace-pre-wrap">{turn.content}</p>
           </div>
         ))}

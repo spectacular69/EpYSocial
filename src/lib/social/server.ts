@@ -157,6 +157,11 @@ const SEE = `
         where gm.group_id = p.group_id and gm.user_id = $1 and gm.status = 'active'
       )
     )
+    and not exists (
+      select 1 from blocks b
+      where (b.blocker_id = $1 and b.blocked_id = p.author_id)
+         or (b.blocker_id = p.author_id and b.blocked_id = $1)
+    )
   )
 )
 `;
@@ -293,6 +298,8 @@ type ProfileRow = {
   likes_received: number;
   is_following: boolean;
   follows_me: boolean;
+  blocked_by_me: boolean;
+  blocked_me: boolean;
 };
 
 async function friendStatus(sql: Sql, me: string, other: string): Promise<Profile["friendStatus"]> {
@@ -332,6 +339,8 @@ function mapProfile(row: ProfileRow, me: string, status: Profile["friendStatus"]
     isFollowing: boolish(row.is_following),
     followsMe: boolish(row.follows_me),
     friendStatus: status,
+    blockedByMe: boolish(row.blocked_by_me),
+    blockedMe: boolish(row.blocked_me),
     email,
   };
 }
@@ -348,7 +357,9 @@ async function loadProfile(sql: Sql, me: string, whereSql: string, params: unkno
             (select count(*)::int from posts p where p.author_id = pr.user_id) as post_count,
             (select count(*)::int from post_likes l join posts p on p.id = l.post_id where p.author_id = pr.user_id) as likes_received,
             exists(select 1 from follows f where f.follower_id = $1 and f.following_id = pr.user_id) as is_following,
-            exists(select 1 from follows f where f.follower_id = pr.user_id and f.following_id = $1) as follows_me
+            exists(select 1 from follows f where f.follower_id = pr.user_id and f.following_id = $1) as follows_me,
+            exists(select 1 from blocks b where b.blocker_id = $1 and b.blocked_id = pr.user_id) as blocked_by_me,
+            exists(select 1 from blocks b where b.blocker_id = pr.user_id and b.blocked_id = $1) as blocked_me
      from profiles pr
      where ${whereSql}
      limit 1`,
@@ -818,6 +829,11 @@ export const listStories = createServerFn({ method: "GET" })
            or pr.is_private = false
            or exists (select 1 from follows f where f.follower_id = $1 and f.following_id = s.author_id)
          )
+         and not exists (
+           select 1 from blocks b
+           where (b.blocker_id = $1 and b.blocked_id = s.author_id)
+              or (b.blocker_id = s.author_id and b.blocked_id = $1)
+         )
        order by s.created_at desc
        limit 80`,
       [context.userId],
@@ -886,7 +902,7 @@ export const searchAll = createServerFn({ method: "POST" })
       );
       empty.people = (
         await Promise.all(rows.map((row) => loadProfile(sql, context.userId, "pr.username = $2", [row.username])))
-      ).filter((profile): profile is Profile => Boolean(profile));
+      ).filter((profile): profile is Profile => Boolean(profile && !profile.blockedByMe && !profile.blockedMe));
     }
     if (data.kind === "all" || data.kind === "posts") {
       const page = await postsWhere(
@@ -972,6 +988,55 @@ export const setFriend = createServerFn({ method: "POST" })
       await notify(sql, other, me, "friend_request", me, "sent a friend request");
     }
     return { ok: true as const };
+  });
+
+export const setBlock = createServerFn({ method: "POST" })
+  .middleware([authMiddleware])
+  .validator((input: { userId: string; on: boolean }) => ({
+    userId: text(input?.userId, 80),
+    on: Boolean(input?.on),
+  }))
+  .handler(async ({ context, data }) => {
+    const sql = await ready(context.userId);
+    if (data.userId === context.userId) fail("You can't block yourself.");
+    const target = await sql<{ user_id: string }>`select user_id from profiles where user_id = ${data.userId}`;
+    if (!target.length) fail("That person isn't here.");
+    if (!data.on) {
+      await sql`delete from blocks where blocker_id = ${context.userId} and blocked_id = ${data.userId}`;
+      return { ok: true as const };
+    }
+    await sql`
+      insert into blocks (blocker_id, blocked_id) values (${context.userId}, ${data.userId})
+      on conflict do nothing
+    `;
+    await sql`
+      delete from follows
+      where (follower_id = ${context.userId} and following_id = ${data.userId})
+         or (follower_id = ${data.userId} and following_id = ${context.userId})
+    `;
+    await sql`
+      delete from friendships
+      where (requester_id = ${context.userId} and addressee_id = ${data.userId})
+         or (requester_id = ${data.userId} and addressee_id = ${context.userId})
+    `;
+    return { ok: true as const };
+  });
+
+export const listBlocked = createServerFn({ method: "GET" })
+  .middleware([authMiddleware])
+  .handler(async ({ context }) => {
+    const sql = await ready(context.userId);
+    const rows = await sql<{ username: string }>`
+      select pr.username from blocks b
+      join profiles pr on pr.user_id = b.blocked_id
+      where b.blocker_id = ${context.userId}
+      order by b.created_at desc
+      limit 80
+    `;
+    const people = await Promise.all(
+      rows.map((row) => loadProfile(sql, context.userId, "pr.username = $2", [row.username])),
+    );
+    return people.filter((person): person is Profile => Boolean(person));
   });
 
 export const listRelations = createServerFn({ method: "POST" })
@@ -1190,6 +1255,9 @@ export const listProfilePosts = createServerFn({ method: "POST" })
     if (profile.isPrivate && !profile.isMe && !profile.isFollowing) {
       return { locked: true as const, posts: [] as Post[], reels: [] as Reel[] };
     }
+    if (!profile.isMe && (profile.blockedByMe || profile.blockedMe)) {
+      return { locked: true as const, posts: [] as Post[], reels: [] as Reel[] };
+    }
     const posts = await postsWhere(sql, context.userId, (ph) => `p.author_id = ${ph(profile.userId)} and p.group_id is null`, 30);
     const reels = await loadReels(sql, context.userId, (ph) => `r.author_id = ${ph(profile.userId)}`, 20);
     return { locked: false as const, posts: posts.items, reels: reels.items };
@@ -1240,6 +1308,11 @@ async function loadReels(
        or pr.is_private = false
        or exists (select 1 from follows f where f.follower_id = $1 and f.following_id = r.author_id)
      ) and (${extra})
+     and not exists (
+       select 1 from blocks b
+       where (b.blocker_id = $1 and b.blocked_id = r.author_id)
+          or (b.blocker_id = r.author_id and b.blocked_id = $1)
+     )
      order by r.created_at desc, r.id desc
      limit $${values.length}`,
     values,
@@ -1453,6 +1526,13 @@ export const openThread = createServerFn({ method: "POST" })
     if (data.userId === context.userId) fail("Pick someone else.");
     const target = await sql<{ user_id: string }>`select user_id from profiles where user_id = ${data.userId}`;
     if (!target.length) fail("That person isn't here.");
+    const blocked = await sql<{ blocker_id: string }>`
+      select blocker_id from blocks
+      where (blocker_id = ${context.userId} and blocked_id = ${data.userId})
+         or (blocker_id = ${data.userId} and blocked_id = ${context.userId})
+      limit 1
+    `;
+    if (blocked.length) fail("You can't message this person.");
     const existing = await sql.query<{ id: string }>(
       `select c.id from conversations c
        join conversation_members a on a.conversation_id = c.id and a.user_id = $1

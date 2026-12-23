@@ -5,7 +5,7 @@ import { useEffect, useState } from "react";
 import { toast } from "sonner";
 import { Avatar, messageOf } from "@/components/brand";
 import { fileToImageData } from "@/lib/social/media";
-import { getProfile, listProfilePosts, listRelations, openThread, setFollow, setFriend, updateProfile } from "@/lib/social/server";
+import { getProfile, listProfilePosts, listRelations, openThread, setBlock, setFollow, setFriend, updateProfile } from "@/lib/social/server";
 import type { Profile } from "@/lib/social/types";
 
 export const Route = createFileRoute("/_app/u/$username")({ component: ProfilePage });
@@ -45,6 +45,14 @@ function ProfilePage() {
     onSuccess: refresh,
     onError: (error) => toast.error(messageOf(error)),
   });
+  const block = useMutation({
+    mutationFn: () => setBlock({ data: { userId: profile.data?.userId ?? "", on: !profile.data?.blockedByMe } }),
+    onSuccess: async () => {
+      toast.success(profile.data?.blockedByMe ? "Unblocked" : "Blocked");
+      await refresh();
+    },
+    onError: (error) => toast.error(messageOf(error)),
+  });
   const message = useMutation({
     mutationFn: () => openThread({ data: { userId: profile.data?.userId ?? "" } }),
     onSuccess: (thread) => navigate({ to: "/messages/$conversationId", params: { conversationId: thread.id } }),
@@ -76,11 +84,16 @@ function ProfilePage() {
         <div className="mt-4 flex flex-wrap justify-center gap-2">
           {person.isMe ? (
             <button type="button" className="btn btn-primary" onClick={() => setEditing(true)}>Edit profile</button>
+          ) : person.blockedMe ? (
+            <p className="text-sm text-muted">You can't reach this person.</p>
+          ) : person.blockedByMe ? (
+            <button type="button" className="btn btn-primary" onClick={() => block.mutate()} disabled={block.isPending}>Unblock</button>
           ) : (
             <>
               <button type="button" className="btn btn-primary" onClick={() => follow.mutate()}>{person.isFollowing ? "Following" : "Follow"}</button>
               <button type="button" className="btn btn-ghost" onClick={() => friend.mutate()}>{friendLabel(person)}</button>
               <button type="button" className="btn btn-ghost" onClick={() => message.mutate()}>Message</button>
+              <button type="button" className="btn btn-ghost" onClick={() => block.mutate()} disabled={block.isPending}>Block</button>
             </>
           )}
         </div>

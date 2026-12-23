@@ -76,7 +76,7 @@ function HomePage() {
         <Suggestions />
         <Link to="/ai" className="grove block overflow-hidden">
           <div className="story-ink p-4">
-            <p className="kicker">AI Space</p>
+            <p className="kicker">£pYAI</p>
             <p className="mt-2 font-display text-2xl text-on-photo">A quiet companion for captions, ideas, and rewrites.</p>
           </div>
         </Link>

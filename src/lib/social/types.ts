@@ -20,6 +20,8 @@ export type Profile = {
   isFollowing: boolean;
   followsMe: boolean;
   friendStatus: "none" | "pending_out" | "pending_in" | "friends";
+  blockedByMe: boolean;
+  blockedMe: boolean;
   email: string | null;
 };
 

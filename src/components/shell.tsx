@@ -20,6 +20,7 @@ import { useEffect, useState, type ReactNode } from "react";
 import { Mark, Wordmark } from "@/components/brand";
 import { CreateSheet } from "@/components/create-sheet";
 import { MenuSheet } from "@/components/menu-sheet";
+import { TimeKeeper } from "@/components/time-keeper";
 import { UserButton } from "@/lib/auth/gates";
 import { useCreate } from "@/lib/social/create-store";
 import { getBadges, getMe } from "@/lib/social/server";
@@ -30,7 +31,7 @@ const NAV = [
   { to: "/reels", label: "Reels", icon: Clapperboard },
   { to: "/messages", label: "Messages", icon: MessageCircle, badge: "messages" as const },
   { to: "/groups", label: "Groves", icon: Users },
-  { to: "/ai", label: "AI Space", icon: Sparkles },
+  { to: "/ai", label: "£pYAI", icon: Sparkles },
   { to: "/notifications", label: "Notices", icon: Bell, badge: "notifications" as const },
   { to: "/events", label: "Gatherings", icon: CalendarDays },
   { to: "/market", label: "Market", icon: Store },
@@ -128,11 +129,12 @@ export function Shell({ children }: { children: ReactNode }) {
         <button type="button" className="dock-create" onClick={() => openCreate("post")} aria-label="Create">
           <Plus className="size-5" />
         </button>
-        <Tab to="/ai" label="AI" icon={Sparkles} active={path.startsWith("/ai")} />
+        <Tab to="/ai" label="£pYAI" icon={Sparkles} active={path.startsWith("/ai")} />
         <Tab to="/messages" label="Messages" icon={MessageCircle} active={path.startsWith("/messages")} dot={(badges.data?.messages ?? 0) > 0} />
       </nav>
       <CreateSheet />
       <MenuSheet open={menuOpen} onClose={() => setMenuOpen(false)} />
+      {me.data ? <TimeKeeper userId={me.data.userId} /> : null}
     </div>
   );
 }
