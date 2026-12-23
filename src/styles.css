@@ -1,0 +1,220 @@
+@import "tailwindcss";
+
+:root {
+  --paper: #f3eee4;
+  --ink: #1b241c;
+  --muted: #6d6458;
+  --line: #e3d8c8;
+  --card: #fffaf3;
+  --clay: #c4542a;
+  --clay-ink: #fff6f1;
+  --moss: #2f6b45;
+  --on-moss: #f4fff7;
+  --moss-soft: #e5f2e8;
+  --gold: #a67c32;
+  --danger: #9d2c2c;
+  --on-photo: #fff8ef;
+  --radius-card: 1.35rem;
+  color-scheme: light;
+}
+
+.dark {
+  --paper: #121613;
+  --ink: #f4efe6;
+  --muted: #b3a89a;
+  --line: #2c332c;
+  --card: #1b211c;
+  --clay: #e07a4a;
+  --clay-ink: #2a140e;
+  --moss: #8dcca3;
+  --on-moss: #102117;
+  --moss-soft: #1a2c22;
+  --gold: #e2c07a;
+  --danger: #f0a0a0;
+  --on-photo: #fff8ef;
+  color-scheme: dark;
+}
+
+@theme inline {
+  --color-paper: var(--paper);
+  --color-ink: var(--ink);
+  --color-muted: var(--muted);
+  --color-line: var(--line);
+  --color-card: var(--card);
+  --color-clay: var(--clay);
+  --color-clay-ink: var(--clay-ink);
+  --color-moss: var(--moss);
+  --color-on-moss: var(--on-moss);
+  --color-moss-soft: var(--moss-soft);
+  --color-gold: var(--gold);
+  --color-danger: var(--danger);
+  --color-on-photo: var(--on-photo);
+  --font-sans: "Outfit", ui-sans-serif, system-ui, sans-serif;
+  --font-display: "Fraunces", ui-serif, Georgia, serif;
+  --radius-card: 1.35rem;
+}
+
+@layer base {
+  button:not(:disabled),
+  [role="button"]:not(:disabled) {
+    cursor: pointer;
+  }
+
+  html {
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+  }
+
+  body {
+    margin: 0;
+    min-height: 100dvh;
+    background: var(--paper);
+    color: var(--ink);
+    font-family: var(--font-sans);
+    line-height: 1.5;
+  }
+
+  h1, h2, h3 {
+    text-wrap: balance;
+  }
+
+  p {
+    text-wrap: pretty;
+  }
+
+  :focus-visible {
+    outline: 2px solid var(--clay);
+    outline-offset: 2px;
+  }
+
+  img, video {
+    max-width: 100%;
+  }
+}
+
+.grove {
+  background: var(--card);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-card);
+}
+
+.field {
+  width: 100%;
+  min-height: 2.75rem;
+  border-radius: 0.95rem;
+  border: 1px solid var(--line);
+  background: var(--paper);
+  color: var(--ink);
+  padding: 0.65rem 0.9rem;
+  font: inherit;
+}
+
+.field::placeholder {
+  color: var(--muted);
+}
+
+.btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.4rem;
+  min-height: 2.75rem;
+  padding: 0 1.05rem;
+  border-radius: 999px;
+  border: 1px solid transparent;
+  font: inherit;
+  font-weight: 600;
+  line-height: 1;
+}
+
+.btn:disabled {
+  opacity: 0.55;
+  cursor: wait;
+}
+
+.btn-primary {
+  background: var(--clay);
+  color: var(--clay-ink);
+}
+
+.btn-moss {
+  background: var(--moss);
+  color: var(--on-moss);
+}
+
+.btn-ghost {
+  background: transparent;
+  color: var(--ink);
+  border-color: var(--line);
+}
+
+.btn-quiet {
+  background: transparent;
+  color: var(--muted);
+  min-height: 2.75rem;
+  min-width: 2.75rem;
+  padding: 0;
+  border-radius: 999px;
+}
+
+.btn-quiet:hover,
+.btn-ghost:hover {
+  background: color-mix(in srgb, var(--ink) 6%, transparent);
+}
+
+.nav-link {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  min-height: 2.75rem;
+  padding: 0 0.8rem;
+  border-radius: 0.95rem;
+  color: var(--muted);
+  font-weight: 600;
+}
+
+.nav-link[data-active="true"] {
+  background: var(--moss-soft);
+  color: var(--ink);
+}
+
+.scrim {
+  background: linear-gradient(
+    to top,
+    rgb(18 24 19 / 0.82),
+    rgb(18 24 19 / 0.28) 46%,
+    rgb(18 24 19 / 0.18)
+  );
+}
+
+.reel-scroller {
+  height: 100dvh;
+  overflow-y: auto;
+  scroll-snap-type: y mandatory;
+  scroll-behavior: smooth;
+}
+
+.reel-slide {
+  height: 100dvh;
+  scroll-snap-align: start;
+  scroll-snap-stop: always;
+}
+
+.story-clay { background: #c4542a; color: #fff6f1; }
+.story-moss { background: #1f4d34; color: #f4fff7; }
+.story-ink { background: #1b241c; color: #fff8ef; }
+.story-gold { background: #e2b15a; color: #1b241c; }
+
+@media (prefers-reduced-motion: reduce) {
+  .reel-scroller {
+    scroll-behavior: auto;
+  }
+
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+}
