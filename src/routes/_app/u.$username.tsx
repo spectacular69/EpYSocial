@@ -1,6 +1,6 @@
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Bookmark, Clapperboard, Users } from "lucide-react";
+import { Bookmark, Camera, Clapperboard, Users } from "lucide-react";
 import { useEffect, useState } from "react";
 import { toast } from "sonner";
 import { Avatar, messageOf } from "@/components/brand";
@@ -15,7 +15,6 @@ function ProfilePage() {
   const qc = useQueryClient();
   const navigate = useNavigate();
   const [tab, setTab] = useState<"posts" | "shorts" | "photos" | "people">("posts");
-  const [editing, setEditing] = useState(false);
   const [peopleKind, setPeopleKind] = useState<"followers" | "following" | "friends">("followers");
   const profile = useQuery({ queryKey: ["profile", username], queryFn: () => getProfile({ data: { username } }) });
   const body = useQuery({
@@ -29,7 +28,9 @@ function ProfilePage() {
     enabled: tab === "people" && Boolean(profile.data),
   });
   useEffect(() => {
-    if (profile.data?.isMe && window.location.hash === "#edit") setEditing(true);
+    if (profile.data?.isMe && window.location.hash === "#edit") {
+      document.getElementById("profile-edit")?.scrollIntoView({ behavior: "smooth", block: "start" });
+    }
   }, [profile.data?.isMe]);
   const follow = useMutation({
     mutationFn: () => setFollow({ data: { userId: profile.data?.userId ?? "", on: !profile.data?.isFollowing } }),
@@ -53,6 +54,30 @@ function ProfilePage() {
     },
     onError: (error) => toast.error(messageOf(error)),
   });
+  const piece = useMutation({
+    mutationFn: (patch: { avatarUrl?: string | null; coverUrl?: string | null }) => {
+      const current = profile.data;
+      if (!current) throw new Error("Still loading your profile.");
+      return updateProfile({
+        data: {
+          displayName: current.displayName,
+          username: current.username,
+          bio: current.bio,
+          location: current.location,
+          website: current.website,
+          accountType: current.accountType,
+          isPrivate: current.isPrivate,
+          avatarUrl: patch.avatarUrl === undefined ? current.avatarUrl : patch.avatarUrl,
+          coverUrl: patch.coverUrl === undefined ? current.coverUrl : patch.coverUrl,
+        },
+      });
+    },
+    onSuccess: async () => {
+      toast.success("Picture updated");
+      await refresh();
+    },
+    onError: (error) => toast.error(messageOf(error)),
+  });
   const message = useMutation({
     mutationFn: () => openThread({ data: { userId: profile.data?.userId ?? "" } }),
     onSuccess: (thread) => navigate({ to: "/messages/$conversationId", params: { conversationId: thread.id } }),
@@ -72,18 +97,31 @@ function ProfilePage() {
   const shown = tab === "photos" ? photos : posts;
   return (
     <div className="mx-auto max-w-xl pb-8">
-      <section className="px-4 pt-6 text-center">
-        <Avatar src={person.avatarUrl} name={person.displayName} className="mx-auto h-24 w-24 text-3xl ring-2 ring-gold ring-offset-4 ring-offset-paper" />
-        <h1 className="mt-4 flex items-center justify-center gap-1.5 text-lg font-semibold tracking-tight">
-          {person.username}
-          <span className="grid h-4 w-4 place-items-center rounded-full bg-gold text-[9px] font-black text-ink">✓</span>
-        </h1>
-        <p className="text-xs text-muted">{person.displayName} · {labelType(person.accountType)}</p>
-        {person.bio ? <p className="mx-auto mt-3 max-w-[38ch] text-xs leading-relaxed whitespace-pre-wrap">{person.bio}</p> : null}
-        {person.location ? <p className="mt-1 text-xs text-muted">{person.location}</p> : null}
+      <section className="overflow-hidden">
+        <div className="relative h-36 bg-moss-soft sm:h-44">
+          {person.coverUrl ? <img src={person.coverUrl} alt="" className="h-full w-full object-cover" /> : null}
+          {person.isMe ? (
+            <PictureChip className="absolute right-3 bottom-3" label="Cover" onPick={(url) => piece.mutate({ coverUrl: url })} />
+          ) : null}
+        </div>
+        <div className="px-4 pb-2 text-center">
+          <div className="relative mx-auto -mt-12 h-24 w-24">
+            <Avatar src={person.avatarUrl} name={person.displayName} className="h-24 w-24 text-3xl ring-2 ring-gold ring-offset-4 ring-offset-paper" />
+            {person.isMe ? (
+              <PictureChip className="absolute right-0 bottom-0" label="Photo" iconOnly onPick={(url) => piece.mutate({ avatarUrl: url })} />
+            ) : null}
+          </div>
+          <h1 className="mt-3 flex items-center justify-center gap-1.5 text-lg font-semibold tracking-tight">
+            {person.displayName}
+            <span className="grid h-4 w-4 place-items-center rounded-full bg-gold text-[9px] font-black text-ink">✓</span>
+          </h1>
+          <p className="text-sm text-muted">@{person.username}</p>
+          <p className="mt-1 text-xs text-muted">Joined {joinedOn(person.createdAt)}</p>
+          {person.bio ? <p className="mx-auto mt-3 max-w-[38ch] text-xs leading-relaxed whitespace-pre-wrap">{person.bio}</p> : null}
+          {person.location ? <p className="mt-1 text-xs text-muted">{person.location}</p> : null}
         <div className="mt-4 flex flex-wrap justify-center gap-2">
           {person.isMe ? (
-            <button type="button" className="btn btn-primary" onClick={() => setEditing(true)}>Edit profile</button>
+            <a href="#profile-edit" className="btn btn-primary">Edit on this page</a>
           ) : person.blockedMe ? (
             <p className="text-sm text-muted">You can't reach this person.</p>
           ) : person.blockedByMe ? (
@@ -116,7 +154,9 @@ function ProfilePage() {
             Shorts
           </button>
         </div>
+        </div>
       </section>
+      {person.isMe ? <ProfileEditor person={person} onPicture={(patch) => piece.mutate(patch)} /> : null}
       <nav className="mt-6 flex gap-5 overflow-x-auto border-b border-line px-4 text-xs font-medium">
         {([
           ["posts", "Posts"],
@@ -184,7 +224,6 @@ function ProfilePage() {
         ) : null}
         {body.isLoading ? <p className="px-4 py-6 text-muted">Loading profile…</p> : null}
       </div>
-      {editing && person.isMe ? <EditProfile person={person} onClose={() => setEditing(false)} /> : null}
     </div>
   );
 }
@@ -210,12 +249,6 @@ function trim(value: number) {
   return value.toFixed(1).replace(/\.0$/, "");
 }
 
-function labelType(value: Profile["accountType"]) {
-  if (value === "creator") return "Creator";
-  if (value === "business") return "Business";
-  return "Personal";
-}
-
 function friendLabel(person: Profile) {
   if (person.friendStatus === "friends") return "Friends";
   if (person.friendStatus === "pending_out") return "Requested";
@@ -223,61 +256,77 @@ function friendLabel(person: Profile) {
   return "Add friend";
 }
 
-function EditProfile({ person, onClose }: { person: Profile; onClose: () => void }) {
+function joinedOn(value: string) {
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return "this grove";
+  return date.toLocaleDateString(undefined, { day: "numeric", month: "long", year: "numeric" });
+}
+
+function ProfileEditor({ person, onPicture }: { person: Profile; onPicture: (patch: { avatarUrl?: string; coverUrl?: string }) => void }) {
   const qc = useQueryClient();
   const [displayName, setDisplayName] = useState(person.displayName);
   const [username, setUsername] = useState(person.username);
-  const [bio, setBio] = useState(person.bio);
-  const [location, setLocation] = useState(person.location);
-  const [website, setWebsite] = useState(person.website);
-  const [accountType, setAccountType] = useState(person.accountType);
-  const [isPrivate, setIsPrivate] = useState(person.isPrivate);
-  const [avatarUrl, setAvatarUrl] = useState<string | null>(person.avatarUrl);
-  const [coverUrl, setCoverUrl] = useState<string | null>(person.coverUrl);
   const save = useMutation({
-    mutationFn: () => updateProfile({ data: { displayName, username, bio, location, website, accountType, isPrivate, avatarUrl, coverUrl } }),
+    mutationFn: () => updateProfile({
+      data: {
+        displayName,
+        username,
+        bio: person.bio,
+        location: person.location,
+        website: person.website,
+        accountType: person.accountType,
+        isPrivate: person.isPrivate,
+        avatarUrl: person.avatarUrl,
+        coverUrl: person.coverUrl,
+      },
+    }),
     onSuccess: async (next) => {
-      toast.success("Grove updated");
+      toast.success("Saved");
       await qc.invalidateQueries({ queryKey: ["me"] });
+      await qc.invalidateQueries({ queryKey: ["profile", person.username] });
       await qc.invalidateQueries({ queryKey: ["profile", next.username] });
-      onClose();
       if (next.username !== person.username) window.location.assign(`/u/${next.username}`);
     },
     onError: (error) => toast.error(messageOf(error)),
   });
   return (
-    <div className="fixed inset-0 z-40 grid place-items-end bg-ink/40 sm:place-items-center">
-      <form className="max-h-[90dvh] w-full max-w-lg space-y-3 overflow-y-auto rounded-t-3xl bg-card p-4 sm:rounded-card" onSubmit={(event) => { event.preventDefault(); save.mutate(); }}>
-        <h2 className="font-display text-2xl">Edit your grove</h2>
+    <form id="profile-edit" className="mx-4 mt-4 space-y-3 rounded-3xl bg-card p-4 ring-1 ring-line" onSubmit={(event) => { event.preventDefault(); save.mutate(); }}>
+      <div>
+        <h2 className="font-display text-2xl">On this profile</h2>
+        <p className="text-sm text-muted">Change your name, username, picture, or cover without opening the menu.</p>
+      </div>
+      <label className="block text-sm">
+        <span className="mb-1 block font-semibold">Name</span>
         <input className="field" value={displayName} onChange={(event) => setDisplayName(event.target.value)} />
+      </label>
+      <label className="block text-sm">
+        <span className="mb-1 block font-semibold">Username</span>
         <input className="field" value={username} onChange={(event) => setUsername(event.target.value)} />
-        <textarea className="field min-h-20" value={bio} onChange={(event) => setBio(event.target.value)} placeholder="Bio" />
-        <input className="field" value={location} onChange={(event) => setLocation(event.target.value)} placeholder="Place" />
-        <input className="field" value={website} onChange={(event) => setWebsite(event.target.value)} placeholder="https://" />
-        <select className="field" value={accountType} onChange={(event) => setAccountType(event.target.value as Profile["accountType"])}>
-          <option value="personal">Personal</option>
-          <option value="creator">Creator</option>
-          <option value="business">Business</option>
-        </select>
-        <label className="flex items-center gap-2 text-sm font-semibold">
-          <input type="checkbox" checked={isPrivate} onChange={(event) => setIsPrivate(event.target.checked)} />
-          Private account
-        </label>
-        <Picture label="Profile picture" onPick={setAvatarUrl} />
-        <Picture label="Cover" onPick={setCoverUrl} />
-        <div className="flex gap-2">
-          <button className="btn btn-primary" disabled={save.isPending}>Save</button>
-          <button className="btn btn-ghost" type="button" onClick={onClose}>Cancel</button>
-        </div>
-      </form>
-    </div>
+      </label>
+      <div className="grid grid-cols-2 gap-2">
+        <PictureChip label="Profile picture" onPick={(url) => onPicture({ avatarUrl: url })} />
+        <PictureChip label="Cover" onPick={(url) => onPicture({ coverUrl: url })} />
+      </div>
+      <button className="btn btn-primary w-full" disabled={save.isPending}>{save.isPending ? "Saving…" : "Save name and username"}</button>
+    </form>
   );
 }
 
-function Picture({ label, onPick }: { label: string; onPick: (url: string) => void }) {
+function PictureChip({
+  label,
+  onPick,
+  className = "",
+  iconOnly = false,
+}: {
+  label: string;
+  onPick: (url: string) => void;
+  className?: string;
+  iconOnly?: boolean;
+}) {
   return (
-    <label className="btn btn-ghost w-full">
-      {label}
+    <label className={`btn btn-ghost bg-card/90 ${iconOnly ? "h-8 min-h-8 w-8 px-0" : ""} ${className}`}>
+      <Camera className="size-4" />
+      {iconOnly ? <span className="sr-only">{label}</span> : label}
       <input
         className="sr-only"
         type="file"
