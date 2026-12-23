@@ -22,7 +22,6 @@ import { toast } from "sonner";
 import { Avatar, messageOf } from "@/components/brand";
 import { authClient, signOut } from "@/lib/auth/client";
 import { getMe, listBlocked, setBlock, updateProfile } from "@/lib/social/server";
-import { formatSpent, readTime, writeTime } from "@/components/time-keeper";
 
 type Theme = "light" | "dark" | "system";
 type SessionRow = {
@@ -49,7 +48,7 @@ export function MenuSheet({ open, onClose }: { open: boolean; onClose: () => voi
   const qc = useQueryClient();
   const me = useQuery({ queryKey: ["me"], queryFn: () => getMe(), enabled: open });
   const [theme, setTheme] = useState<Theme>("system");
-  const [panel, setPanel] = useState<"home" | "login" | "password" | "activity" | "blocked" | "time">("home");
+  const [panel, setPanel] = useState<"home" | "login" | "password" | "activity" | "blocked">("home");
   const [current, setCurrent] = useState("");
   const [next, setNext] = useState("");
   const [sessions, setSessions] = useState<SessionRow[] | null>(null);
@@ -160,13 +159,7 @@ export function MenuSheet({ open, onClose }: { open: boolean; onClose: () => voi
                 </button>
               </Group>
               <Group title="Care">
-                <button type="button" className="menu-row" onClick={() => setPanel("time")}>
-                  <Clock className="size-4" />
-                  <span>
-                    <span className="block font-semibold">Time</span>
-                    <span className="block text-xs text-muted">How long you've been here today, and a daily limit</span>
-                  </span>
-                </button>
+                <Row icon={Clock} label="Time" hint="Limits, breaks, sleep, and your activity" to="/time" onClick={onClose} />
                 <button type="button" className="menu-row" onClick={() => setPanel("blocked")}>
                   <Ban className="size-4" />
                   <span>
@@ -238,7 +231,6 @@ export function MenuSheet({ open, onClose }: { open: boolean; onClose: () => voi
             </Panel>
           ) : null}
 
-          {panel === "time" ? <TimePanel userId={me.data?.userId} onBack={() => setPanel("home")} /> : null}
           {panel === "blocked" ? <BlockedPanel onBack={() => setPanel("home")} onClose={onClose} /> : null}
           {panel === "activity" ? (
             <Panel title="Login activity" onBack={() => setPanel("home")}>
@@ -295,7 +287,7 @@ function Row({
   icon: typeof Bell;
   label: string;
   hint?: string;
-  to: "/notifications" | "/saved" | "/groups" | "/events" | "/market" | "/ai" | "/u/$username" | "/verify" | "/desk";
+  to: "/notifications" | "/saved" | "/groups" | "/events" | "/market" | "/ai" | "/u/$username" | "/verify" | "/desk" | "/time";
   params?: { username: string };
   hash?: string;
   onClick: () => void;
@@ -318,45 +310,6 @@ function Panel({ title, onBack, children }: { title: string; onBack: () => void;
       <h2 className="font-display text-3xl">{title}</h2>
       {children}
     </section>
-  );
-}
-
-function TimePanel({ userId, onBack }: { userId?: string; onBack: () => void }) {
-  const [limit, setLimit] = useState(0);
-  const [spent, setSpent] = useState("Under a minute");
-  useEffect(() => {
-    if (!userId) return;
-    const state = readTime(userId);
-    setLimit(state.limitMin);
-    setSpent(formatSpent(state.seconds));
-  }, [userId]);
-  const choices = [0, 15, 30, 45, 60, 120];
-  return (
-    <Panel title="Time" onBack={onBack}>
-      <p className="text-sm text-muted">Today in the grove, on this device.</p>
-      <p className="font-display text-4xl">{spent}</p>
-      <p className="text-sm font-semibold">Daily limit</p>
-      <div className="grid grid-cols-3 gap-2">
-        {choices.map((minutes) => (
-          <button
-            key={minutes}
-            type="button"
-            className={`btn ${limit === minutes ? "btn-moss" : "btn-ghost"}`}
-            onClick={() => {
-              if (!userId) return;
-              const state = readTime(userId);
-              state.limitMin = minutes;
-              state.snoozeUntil = 0;
-              writeTime(userId, state);
-              setLimit(minutes);
-            }}
-          >
-            {minutes === 0 ? "Off" : minutes < 60 ? `${minutes}m` : `${minutes / 60}h`}
-          </button>
-        ))}
-      </div>
-      <p className="text-xs text-muted">When the limit arrives, the grove asks if you want to stay. It never locks you out.</p>
-    </Panel>
   );
 }
 

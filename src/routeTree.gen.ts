@@ -23,6 +23,7 @@ import { Route as AppNotificationsRouteImport } from './routes/_app/notification
 import { Route as AppReelsRouteImport } from './routes/_app/reels'
 import { Route as AppSavedRouteImport } from './routes/_app/saved'
 import { Route as AppSettingsRouteImport } from './routes/_app/settings'
+import { Route as AppTimeRouteImport } from './routes/_app/time'
 import { Route as AppVerifyRouteImport } from './routes/_app/verify'
 import { Route as AppGroupsSlugRouteImport } from './routes/_app/groups.$slug'
 import { Route as AppLiveRoomIdRouteImport } from './routes/_app/live.$roomId'
@@ -100,6 +101,11 @@ const AppSettingsRoute = AppSettingsRouteImport.update({
   path: '/settings',
   getParentRoute: () => AppRoute,
 } as any)
+const AppTimeRoute = AppTimeRouteImport.update({
+  id: '/time',
+  path: '/time',
+  getParentRoute: () => AppRoute,
+} as any)
 const AppVerifyRoute = AppVerifyRouteImport.update({
   id: '/verify',
   path: '/verify',
@@ -151,6 +157,7 @@ export interface FileRoutesByFullPath {
   '/reels': typeof AppReelsRoute
   '/saved': typeof AppSavedRoute
   '/settings': typeof AppSettingsRoute
+  '/time': typeof AppTimeRoute
   '/verify': typeof AppVerifyRoute
   '/groups/$slug': typeof AppGroupsSlugRoute
   '/live/$roomId': typeof AppLiveRoomIdRoute
@@ -172,6 +179,7 @@ export interface FileRoutesByTo {
   '/reels': typeof AppReelsRoute
   '/saved': typeof AppSavedRoute
   '/settings': typeof AppSettingsRoute
+  '/time': typeof AppTimeRoute
   '/verify': typeof AppVerifyRoute
   '/': typeof AppIndexRoute
   '/groups/$slug': typeof AppGroupsSlugRoute
@@ -196,6 +204,7 @@ export interface FileRoutesById {
   '/_app/reels': typeof AppReelsRoute
   '/_app/saved': typeof AppSavedRoute
   '/_app/settings': typeof AppSettingsRoute
+  '/_app/time': typeof AppTimeRoute
   '/_app/verify': typeof AppVerifyRoute
   '/_app/': typeof AppIndexRoute
   '/_app/groups/$slug': typeof AppGroupsSlugRoute
@@ -221,6 +230,7 @@ export interface FileRouteTypes {
     | '/reels'
     | '/saved'
     | '/settings'
+    | '/time'
     | '/verify'
     | '/groups/$slug'
     | '/live/$roomId'
@@ -242,6 +252,7 @@ export interface FileRouteTypes {
     | '/reels'
     | '/saved'
     | '/settings'
+    | '/time'
     | '/verify'
     | '/'
     | '/groups/$slug'
@@ -265,6 +276,7 @@ export interface FileRouteTypes {
     | '/_app/reels'
     | '/_app/saved'
     | '/_app/settings'
+    | '/_app/time'
     | '/_app/verify'
     | '/_app/'
     | '/_app/groups/$slug'
@@ -381,6 +393,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AppSettingsRouteImport
       parentRoute: typeof AppRoute
     }
+    '/_app/time': {
+      id: '/_app/time'
+      path: '/time'
+      fullPath: '/time'
+      preLoaderRoute: typeof AppTimeRouteImport
+      parentRoute: typeof AppRoute
+    }
     '/_app/verify': {
       id: '/_app/verify'
       path: '/verify'
@@ -469,6 +488,7 @@ interface AppRouteChildren {
   AppReelsRoute: typeof AppReelsRoute
   AppSavedRoute: typeof AppSavedRoute
   AppSettingsRoute: typeof AppSettingsRoute
+  AppTimeRoute: typeof AppTimeRoute
   AppVerifyRoute: typeof AppVerifyRoute
   AppIndexRoute: typeof AppIndexRoute
   AppLiveRoomIdRoute: typeof AppLiveRoomIdRoute
@@ -488,6 +508,7 @@ const AppRouteChildren: AppRouteChildren = {
   AppReelsRoute: AppReelsRoute,
   AppSavedRoute: AppSavedRoute,
   AppSettingsRoute: AppSettingsRoute,
+  AppTimeRoute: AppTimeRoute,
   AppVerifyRoute: AppVerifyRoute,
   AppIndexRoute: AppIndexRoute,
   AppLiveRoomIdRoute: AppLiveRoomIdRoute,

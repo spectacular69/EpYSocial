@@ -4,6 +4,7 @@ import {
   Bell,
   Bookmark,
   CalendarDays,
+  Clock,
   Clapperboard,
   Compass,
   Home,
@@ -36,6 +37,7 @@ const NAV = [
   { to: "/events", label: "Gatherings", icon: CalendarDays },
   { to: "/market", label: "Market", icon: Store },
   { to: "/saved", label: "Saved", icon: Bookmark },
+  { to: "/time", label: "Time", icon: Clock },
 ] as const;
 
 export function Shell({ children }: { children: ReactNode }) {
@@ -134,7 +136,7 @@ export function Shell({ children }: { children: ReactNode }) {
       </nav>
       <CreateSheet />
       <MenuSheet open={menuOpen} onClose={() => setMenuOpen(false)} />
-      {me.data ? <TimeKeeper userId={me.data.userId} /> : null}
+      {me.data ? <TimeKeeper userId={me.data.userId} path={path} /> : null}
     </div>
   );
 }

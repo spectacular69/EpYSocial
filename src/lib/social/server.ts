@@ -1,6 +1,14 @@
 import { createServerFn } from "@tanstack/react-start";
 import { authMiddleware } from "@/lib/auth/middleware";
 import type { Sql } from "@/lib/db";
+import {
+  SECTIONS,
+  clockMinutes,
+  clampMinutes,
+  type TimeDay,
+  type TimePrefs,
+  type TimeSection,
+} from "@/lib/social/time";
 import type {
   AiTurn,
   ChatMessage,
@@ -2189,4 +2197,139 @@ export const askAi = createServerFn({ method: "POST" })
     `;
     return { ok: true as const, text: answer };
   });
+
+const TIME_COLUMN = {
+  feed: "feed_sec",
+  reels: "reels_sec",
+  messages: "messages_sec",
+  explore: "explore_sec",
+  communities: "communities_sec",
+  other: "other_sec",
+} as const;
+
+const DEFAULT_PREFS: TimePrefs = {
+  limitMin: 0,
+  breakEveryMin: 0,
+  breakForMin: 10,
+  sleepOn: false,
+  sleepStart: "22:00",
+  sleepEnd: "07:00",
+};
+
+function dayStamp(value: unknown) {
+  const day = text(value, 10);
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(day)) fail("That day is not valid.");
+  return day;
+}
+
+function clockOf(value: unknown, fallback: string) {
+  const clock = text(value, 5) || fallback;
+  if (clockMinutes(clock) == null) fail("Use a time like 22:00.");
+  return clock.padStart(5, "0");
+}
+
+export const getTimeReport = createServerFn({ method: "GET" })
+  .middleware([authMiddleware])
+  .handler(async ({ context }) => {
+    const sql = await ready(context.userId);
+    const prefs = await sql.query<{
+      limit_min: number;
+      break_every_min: number;
+      break_for_min: number;
+      sleep_on: boolean;
+      sleep_start: string;
+      sleep_end: string;
+    }>(
+      `select limit_min, break_every_min, break_for_min, sleep_on, sleep_start, sleep_end
+       from time_prefs where user_id = $1`,
+      [context.userId],
+    );
+    const row = prefs[0];
+    const days = await sql.query<{
+      day: string;
+      feed_sec: number;
+      reels_sec: number;
+      messages_sec: number;
+      explore_sec: number;
+      communities_sec: number;
+      other_sec: number;
+    }>(
+      `select day::text as day, feed_sec, reels_sec, messages_sec, explore_sec, communities_sec, other_sec
+       from time_days where user_id = $1 order by day desc limit 70`,
+      [context.userId],
+    );
+    return {
+      prefs: row
+        ? {
+            limitMin: num(row.limit_min),
+            breakEveryMin: num(row.break_every_min),
+            breakForMin: num(row.break_for_min) || 10,
+            sleepOn: boolish(row.sleep_on),
+            sleepStart: row.sleep_start,
+            sleepEnd: row.sleep_end,
+          }
+        : DEFAULT_PREFS,
+      days: days.map((item): TimeDay => ({
+        day: item.day.slice(0, 10),
+        feed: num(item.feed_sec),
+        reels: num(item.reels_sec),
+        messages: num(item.messages_sec),
+        explore: num(item.explore_sec),
+        communities: num(item.communities_sec),
+        other: num(item.other_sec),
+      })),
+    };
+  });
+
+export const saveTimePrefs = createServerFn({ method: "POST" })
+  .middleware([authMiddleware])
+  .validator((input: TimePrefs) => ({
+    limitMin: clampMinutes(Number(input?.limitMin), 24 * 60),
+    breakEveryMin: clampMinutes(Number(input?.breakEveryMin), 240),
+    breakForMin: Math.max(1, clampMinutes(Number(input?.breakForMin), 120)),
+    sleepOn: Boolean(input?.sleepOn),
+    sleepStart: clockOf(input?.sleepStart, "22:00"),
+    sleepEnd: clockOf(input?.sleepEnd, "07:00"),
+  }))
+  .handler(async ({ context, data }) => {
+    const sql = await ready(context.userId);
+    await sql`
+      insert into time_prefs (user_id, limit_min, break_every_min, break_for_min, sleep_on, sleep_start, sleep_end)
+      values (
+        ${context.userId}, ${data.limitMin}, ${data.breakEveryMin}, ${data.breakForMin},
+        ${data.sleepOn}, ${data.sleepStart}, ${data.sleepEnd}
+      )
+      on conflict (user_id) do update set
+        limit_min = excluded.limit_min,
+        break_every_min = excluded.break_every_min,
+        break_for_min = excluded.break_for_min,
+        sleep_on = excluded.sleep_on,
+        sleep_start = excluded.sleep_start,
+        sleep_end = excluded.sleep_end,
+        updated_at = now()
+    `;
+    return data;
+  });
+
+export const recordTime = createServerFn({ method: "POST" })
+  .middleware([authMiddleware])
+  .validator((input: { day: string; section: string; seconds: number }) => {
+    const section = SECTIONS.includes(input?.section as TimeSection) ? (input.section as TimeSection) : "";
+    if (!section) fail("That section is not tracked.");
+    const seconds = clampMinutes(Number(input?.seconds), 30);
+    if (seconds < 1) fail("Nothing to record.");
+    return { day: dayStamp(input?.day), section, seconds };
+  })
+  .handler(async ({ context, data }) => {
+    const sql = await ready(context.userId);
+    const column = TIME_COLUMN[data.section];
+    await sql.query(
+      `insert into time_days (user_id, day, ${column})
+       values ($1, $2::date, $3)
+       on conflict (user_id, day) do update set ${column} = time_days.${column} + $3`,
+      [context.userId, data.day, data.seconds],
+    );
+    return { ok: true as const };
+  });
+
 
