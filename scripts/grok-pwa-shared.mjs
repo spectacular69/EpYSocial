@@ -441,15 +441,20 @@ function insertBeforeHeadClose(html, snippet) {
 }
 
 export function normalizeHeadContext(ctx = {}) {
-  const cwd = ctx.cwd ?? process.cwd();
-  // Middleware passes a baked `site`. Still consult the workspace so a
-  // public/og.jpg generated after that snapshot (or missed by a wrong cwd)
-  // wins over the og.grok.me placeholder. Vercel has no public/ to read, so
-  // a correct bake is unchanged.
-  const site = applyCustomCardFromFs(
-    ctx.site !== undefined ? ctx.site : snapshotOgIdentity(cwd).site,
-    cwd,
-  );
+  const callerSetCwd = Object.prototype.hasOwnProperty.call(ctx, "cwd");
+  const callerSetSite = Object.prototype.hasOwnProperty.call(ctx, "site");
+  // Callers that do not point at a workspace (the platform unit tests) must not
+  // inherit this app's site.json or public/og.jpg. The dev plugin passes cwd.
+  // Deployed middleware passes the baked site and has no public/ directory.
+  const cwd = callerSetCwd ? ctx.cwd : "/__grok_no_workspace_card__";
+  let site;
+  if (callerSetSite) {
+    site = callerSetCwd ? applyCustomCardFromFs({ ...ctx.site }, ctx.cwd) : { ...ctx.site };
+  } else if (callerSetCwd) {
+    site = snapshotOgIdentity(ctx.cwd).site;
+  } else {
+    site = {};
+  }
   const appName = resolveOgTitle(site, ctx.appName ?? DEFAULT_APP_NAME, ctx.host ?? "");
   return {
     appName,
