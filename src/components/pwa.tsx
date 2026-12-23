@@ -9,16 +9,36 @@ function keyBytes(value: string) {
   return Uint8Array.from(raw, (char) => char.charCodeAt(0));
 }
 
+async function subscribe(publicKey: string) {
+  const registration = await navigator.serviceWorker.ready;
+  let subscription = await registration.pushManager.getSubscription();
+  if (!subscription) {
+    subscription = await registration.pushManager.subscribe({
+      userVisibleOnly: true,
+      applicationServerKey: keyBytes(publicKey),
+    });
+  }
+  const json = subscription.toJSON();
+  await savePushSubscription({
+    data: { endpoint: json.endpoint, keys: { p256dh: json.keys?.p256dh, auth: json.keys?.auth } },
+  });
+}
+
 export function PwaUpdates() {
   const config = useQuery({ queryKey: ["push-config"], queryFn: () => getPushConfig() });
   const [offer, setOffer] = useState(false);
 
   useEffect(() => {
-    if (!config.data?.enabled) return;
-    if (typeof Notification === "undefined" || Notification.permission !== "default") return;
+    if (!config.data?.enabled || !config.data.publicKey) return;
+    if (typeof Notification === "undefined" || !("serviceWorker" in navigator)) return;
+    if (Notification.permission === "granted") {
+      void subscribe(config.data.publicKey).catch(() => undefined);
+      return;
+    }
+    if (Notification.permission !== "default") return;
     if (localStorage.getItem("epy-push-asked") === "1") return;
     setOffer(true);
-  }, [config.data?.enabled]);
+  }, [config.data?.enabled, config.data?.publicKey]);
 
   async function enable() {
     localStorage.setItem("epy-push-asked", "1");
@@ -26,15 +46,7 @@ export function PwaUpdates() {
     if (!config.data?.publicKey || typeof Notification === "undefined") return;
     const permission = await Notification.requestPermission();
     if (permission !== "granted") return;
-    const registration = await navigator.serviceWorker.ready;
-    const subscription = await registration.pushManager.subscribe({
-      userVisibleOnly: true,
-      applicationServerKey: keyBytes(config.data.publicKey),
-    });
-    const json = subscription.toJSON();
-    await savePushSubscription({
-      data: { endpoint: json.endpoint, keys: { p256dh: json.keys?.p256dh, auth: json.keys?.auth } },
-    });
+    await subscribe(config.data.publicKey);
   }
 
   if (!offer) return null;
