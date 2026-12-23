@@ -1,6 +1,6 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { HeadContent, Outlet, Scripts, createRootRoute } from "@tanstack/react-router";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Toaster } from "sonner";
 import { AuthProvider } from "@/lib/auth/provider";
 import { PreviewHostBridge } from "@/components/preview-host-bridge";
@@ -12,7 +12,7 @@ export const Route = createRootRoute({
   head: () => ({
     meta: [
       { charSet: "utf-8" },
-      { name: "viewport", content: "width=device-width, initial-scale=1" },
+      { name: "viewport", content: "width=device-width, initial-scale=1, viewport-fit=cover" },
       { title: APP_NAME },
       {
         name: "description",
@@ -65,6 +65,21 @@ function RootApp() {
         defaultOptions: { queries: { retry: 1, refetchOnWindowFocus: false, staleTime: 4000 } },
       }),
   );
+  useEffect(() => {
+    if (!("serviceWorker" in navigator)) return;
+    const hadController = Boolean(navigator.serviceWorker.controller);
+    let refreshing = false;
+    const onChange = () => {
+      if (!hadController || refreshing) return;
+      refreshing = true;
+      window.location.reload();
+    };
+    navigator.serviceWorker.addEventListener("controllerchange", onChange);
+    void navigator.serviceWorker.register("/sw.js", { updateViaCache: "none" }).then((registration) => {
+      void registration.update();
+    });
+    return () => navigator.serviceWorker.removeEventListener("controllerchange", onChange);
+  }, []);
   return (
     <QueryClientProvider client={client}>
       <AuthProvider>

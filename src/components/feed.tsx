@@ -11,6 +11,8 @@ import {
   deletePost,
   listComments,
   listStories,
+  seeStory,
+  toggleCommentLike,
   toggleLike,
   toggleSave,
   updatePost,
@@ -298,7 +300,12 @@ function Comments({ postId }: { postId: string }) {
       {comments.data?.length === 0 ? <p className="text-sm text-muted">No comments yet.</p> : null}
       <ul className="space-y-3">
         {comments.data?.map((comment) => (
-          <CommentRow key={comment.id} comment={comment} onDelete={() => remove.mutate(comment.id)} />
+          <CommentRow
+            key={comment.id}
+            comment={comment}
+            onDelete={() => remove.mutate(comment.id)}
+            onReply={() => setBody((value) => value.startsWith(`@${comment.username}`) ? value : `@${comment.username} ${value}`)}
+          />
         ))}
       </ul>
       <form
@@ -323,7 +330,13 @@ function Comments({ postId }: { postId: string }) {
   );
 }
 
-function CommentRow({ comment, onDelete }: { comment: Comment; onDelete: () => void }) {
+function CommentRow({ comment, onDelete, onReply }: { comment: Comment; onDelete: () => void; onReply: () => void }) {
+  const qc = useQueryClient();
+  const like = useMutation({
+    mutationFn: () => toggleCommentLike({ data: { id: comment.id } }),
+    onSuccess: () => void qc.invalidateQueries({ queryKey: ["comments", comment.postId] }),
+    onError: (error) => toast.error(messageOf(error)),
+  });
   return (
     <li className="flex gap-2">
       <Link to="/u/$username" params={{ username: comment.username }}>
@@ -336,7 +349,19 @@ function CommentRow({ comment, onDelete }: { comment: Comment; onDelete: () => v
           </Link>{" "}
           <span className="text-muted">{timeAgo(comment.createdAt)}</span>
         </p>
-        <p className="whitespace-pre-wrap text-sm">{comment.body}</p>
+        <p className="whitespace-pre-wrap break-words text-sm">{comment.body}</p>
+        <div className="mt-1 flex items-center gap-3">
+          <button type="button" className="text-xs font-semibold text-muted" onClick={onReply}>Reply</button>
+          <button
+            type="button"
+            className={`inline-flex items-center gap-1 text-xs font-semibold ${comment.liked ? "text-clay" : "text-muted"}`}
+            onClick={() => like.mutate()}
+            aria-label={comment.liked ? "Unlike comment" : "Like comment"}
+          >
+            <Heart className={`size-3.5 ${comment.liked ? "fill-current" : ""}`} />
+            {comment.likeCount > 0 ? comment.likeCount : "Like"}
+          </button>
+        </div>
       </div>
       {comment.isMine ? (
         <button type="button" className="text-sm text-muted" onClick={onDelete} aria-label="Delete comment">
@@ -365,6 +390,8 @@ export function StoryRail() {
   const open = (group: Story[]) => {
     setActive(group);
     setIndex(0);
+    const story = group[0];
+    if (story && story.authorId !== me?.userId) void seeStory({ data: { id: story.id } });
   };
   const current = active?.[index];
   return (

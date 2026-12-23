@@ -230,7 +230,7 @@ function ThreadPage() {
   const canOlder = Boolean(thread.data?.hasOlder) && !olderDone;
 
   return (
-    <div ref={frame} className="fixed inset-x-0 top-16 bottom-24 z-30 flex flex-col overflow-hidden bg-paper md:top-0 md:bottom-0 md:left-60">
+    <div ref={frame} className="fixed inset-x-0 top-16 z-30 flex flex-col overflow-hidden bg-paper bottom-[calc(5.6rem+env(safe-area-inset-bottom))] md:top-0 md:bottom-0 md:left-60">
       <header className="flex items-center gap-2 border-b border-line bg-paper px-2 py-2">
         <Link to="/messages" aria-label="All messages" className="btn-quiet"><ChevronLeft className="size-5" /></Link>
         <Avatar src={peer?.avatarUrl ?? null} name={title} />

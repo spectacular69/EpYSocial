@@ -65,6 +65,8 @@ export type Comment = {
   body: string;
   createdAt: string;
   isMine: boolean;
+  liked: boolean;
+  likeCount: number;
 };
 
 export type Story = {

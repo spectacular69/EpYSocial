@@ -1,19 +1,21 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
-import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect } from "react";
 import { Avatar, EmptyGrove, timeAgo } from "@/components/brand";
-import { listNotices, markNoticesRead } from "@/lib/social/server";
+import { getNoticePrefs, listNotices, markNoticesRead, setNoticePrefs } from "@/lib/social/server";
 import type { Notice } from "@/lib/social/types";
 
 export const Route = createFileRoute("/_app/notifications")({ component: NoticesPage });
 
 function href(notice: Notice): { to: string; params?: Record<string, string> } {
-  if (notice.kind === "message") return { to: "/messages/$conversationId", params: { conversationId: notice.entityId } };
-  if (notice.kind === "follow" || notice.kind === "friend" || notice.kind === "friend_request") {
+  if (notice.kind === "message" || notice.kind === "message_reaction") return { to: "/messages/$conversationId", params: { conversationId: notice.entityId } };
+  if (notice.kind === "follow" || notice.kind === "friend" || notice.kind === "friend_request" || notice.kind === "story") {
     return { to: "/u/$username", params: { username: notice.actorUsername } };
   }
   if (notice.kind === "verification") return { to: "/verify" };
   if (notice.kind === "group") return { to: "/groups" };
+  if (notice.kind === "event") return { to: "/events" };
+  if (notice.kind === "reel_like" || notice.kind === "reel_comment") return { to: "/reels" };
   if (notice.entityId) return { to: "/p/$postId", params: { postId: notice.entityId } };
   return { to: "/notifications" };
 }
@@ -48,17 +50,61 @@ function NoticesPage() {
           );
         })}
       </ul>
+      <NoticePrefs />
     </div>
+  );
+}
+
+function NoticePrefs() {
+  const qc = useQueryClient();
+  const prefs = useQuery({ queryKey: ["notice-prefs"], queryFn: () => getNoticePrefs() });
+  const save = useMutation({
+    mutationFn: setNoticePrefs,
+    onSuccess: () => void qc.invalidateQueries({ queryKey: ["notice-prefs"] }),
+  });
+  if (!prefs.data) return null;
+  const items = [
+    ["likes", "Likes"],
+    ["comments", "Comments"],
+    ["follows", "Follows"],
+    ["messages", "Messages"],
+    ["mentions", "Mentions"],
+    ["stories", "Stories"],
+    ["push", "Phone alerts"],
+  ] as const;
+  return (
+    <section className="grove space-y-2 p-4">
+      <h2 className="font-semibold">What reaches you</h2>
+      <div className="flex flex-wrap gap-2">
+        {items.map(([key, label]) => {
+          const on = prefs.data?.[key] !== false;
+          return (
+            <button
+              key={key}
+              type="button"
+              className={`btn ${on ? "btn-moss" : "btn-ghost"}`}
+              onClick={() => save.mutate({ data: { ...prefs.data, [key]: !on } })}
+            >
+              {label}
+            </button>
+          );
+        })}
+      </div>
+    </section>
   );
 }
 
 function label(kind: string) {
   if (kind === "like" || kind === "reel_like") return "liked your work";
+  if (kind === "comment_like") return "liked your comment";
   if (kind === "comment" || kind === "reel_comment") return "commented";
+  if (kind === "comment_reply") return "replied to your comment";
   if (kind === "follow") return "followed you";
   if (kind === "friend_request") return "asked to be friends";
   if (kind === "friend") return "is now a friend";
   if (kind === "message") return "sent a message";
+  if (kind === "message_reaction") return "reacted to your message";
+  if (kind === "story") return "viewed your story";
   if (kind === "repost") return "reposted you";
   if (kind === "mention") return "mentioned you";
   if (kind === "verification") return "updated your verification";

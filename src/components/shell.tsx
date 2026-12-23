@@ -21,6 +21,7 @@ import { useEffect, useState, type ReactNode } from "react";
 import { Mark, Wordmark } from "@/components/brand";
 import { CreateSheet } from "@/components/create-sheet";
 import { MenuSheet } from "@/components/menu-sheet";
+import { PwaUpdates } from "@/components/pwa";
 import { TimeKeeper } from "@/components/time-keeper";
 import { UserButton } from "@/lib/auth/gates";
 import { useCreate } from "@/lib/social/create-store";
@@ -67,7 +68,7 @@ export function Shell({ children }: { children: ReactNode }) {
       <aside className="fixed inset-y-0 left-0 z-30 hidden w-60 flex-col border-r border-line bg-card/90 px-3 py-4 md:flex">
         <Link to="/" className="mb-4 flex items-center gap-2 px-2">
           <Mark className="h-11 w-11" />
-          <Wordmark className="text-xl" />
+          <Wordmark className="whitespace-nowrap text-xl" />
         </Link>
         <nav className="flex flex-1 flex-col gap-1 overflow-y-auto">
           {NAV.map((item) => {
@@ -103,11 +104,11 @@ export function Shell({ children }: { children: ReactNode }) {
         </div>
       </aside>
 
-      <div className="md:pl-60">
-        <header className="sticky top-0 z-20 flex items-center justify-between gap-3 border-b border-line bg-paper/90 px-4 py-3 backdrop-blur md:hidden">
-          <Link to="/" className="flex items-center gap-2">
-            <Mark className="h-9 w-9" />
-            <Wordmark className="text-xl" />
+      <div className="min-w-0 md:pl-60">
+        <header className="sticky top-0 z-20 flex items-center justify-between gap-2 border-b border-line bg-paper/90 px-3 py-3 backdrop-blur md:hidden">
+          <Link to="/" className="flex min-w-0 items-center gap-2">
+            <Mark className="h-9 w-9 shrink-0" />
+            <Wordmark className="truncate text-xl" />
           </Link>
           <div className="flex items-center gap-1">
             <button type="button" aria-label="Search" className="btn-quiet" onClick={openSearch}>
@@ -122,7 +123,10 @@ export function Shell({ children }: { children: ReactNode }) {
             </button>
           </div>
         </header>
-        <div className="pb-24 md:pb-8">{children}</div>
+        <div className="phone-fit">
+          <PwaUpdates />
+          {children}
+        </div>
       </div>
 
       <nav className="dock md:hidden" aria-label="Primary">
@@ -155,9 +159,10 @@ function Tab({
   dot?: boolean;
 }) {
   return (
-    <Link to={to} className="relative grid place-items-center p-1.5" aria-label={label} data-active={active}>
-      <Icon className="size-5" />
-      {dot ? <span className="absolute top-1 right-1 h-1.5 w-1.5 rounded-full bg-gold" /> : null}
+    <Link to={to} className="dock-tab" aria-label={label} data-active={active}>
+      <Icon className="size-6" strokeWidth={2.4} />
+      <span>{label === "£pYAI" ? "£pY" : label}</span>
+      {dot ? <span className="dock-dot" /> : null}
     </Link>
   );
 }

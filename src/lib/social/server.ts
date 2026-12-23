@@ -1,5 +1,6 @@
 import { createServerFn } from "@tanstack/react-start";
 import { authMiddleware } from "@/lib/auth/middleware";
+import { deliverPush, noticeAllowed } from "@/lib/social/push.server";
 import type { Sql } from "@/lib/db";
 import {
   SECTIONS,
@@ -150,10 +151,19 @@ async function notify(
   preview: string,
 ) {
   if (!recipient || recipient === actor) return;
+  const recent = await sql<{ id: string }>`
+    select id from notifications
+    where recipient_id = ${recipient} and actor_id = ${actor} and kind = ${kind} and entity_id = ${entityId}
+      and created_at > now() - interval '2 minutes'
+    limit 1
+  `;
+  if (recent.length) return;
+  if (!(await noticeAllowed(sql, recipient, kind))) return;
   await sql`
     insert into notifications (id, recipient_id, actor_id, kind, entity_id, preview)
     values (${id()}, ${recipient}, ${actor}, ${kind}, ${entityId}, ${preview.slice(0, 180)})
   `;
+  void deliverPush(sql, recipient, kind, preview.slice(0, 180), entityId).catch(() => undefined);
 }
 
 async function notifyMentions(sql: Sql, actor: string, body: string, entityId: string) {
@@ -164,6 +174,23 @@ async function notifyMentions(sql: Sql, actor: string, body: string, entityId: s
       select user_id from profiles where lower(username) = ${username}
     `;
     if (rows[0]) await notify(sql, rows[0].user_id, actor, "mention", entityId, "mentioned you");
+  }
+}
+
+async function notifyCommentThread(sql: Sql, actor: string, body: string, postId: string, postAuthorId: string) {
+  const names = new Set<string>();
+  for (const match of body.matchAll(/@([a-z0-9_]{3,20})/gi)) names.add(match[1].toLowerCase());
+  for (const username of names) {
+    const rows = await sql<{ user_id: string }>`
+      select user_id from profiles where lower(username) = ${username}
+    `;
+    const userId = rows[0]?.user_id;
+    if (!userId || userId === actor || userId === postAuthorId) continue;
+    const commented = await sql<{ id: string }>`
+      select id from comments where post_id = ${postId} and author_id = ${userId} and created_at < now() limit 1
+    `;
+    if (commented.length) await notify(sql, userId, actor, "comment_reply", postId, "replied to your comment");
+    else await notify(sql, userId, actor, "mention", postId, "mentioned you");
   }
 }
 
@@ -956,12 +983,16 @@ export const listComments = createServerFn({ method: "POST" })
       username: string;
       display_name: string;
       avatar_url: string;
+      like_count: number;
+      liked: boolean;
     }>(
       `select c.id, c.author_id, c.body, c.created_at::text as created_at,
-              pr.username, pr.display_name, coalesce(pr.avatar_url, '') as avatar_url
+              pr.username, pr.display_name, coalesce(pr.avatar_url, '') as avatar_url,
+              (select count(*)::int from comment_likes cl where cl.comment_id = c.id) as like_count,
+              exists(select 1 from comment_likes cl where cl.comment_id = c.id and cl.user_id = $2) as liked
        from comments c join profiles pr on pr.user_id = c.author_id
        where c.post_id = $1 order by c.created_at asc limit 80`,
-      [data.postId],
+      [data.postId, context.userId],
     );
     return rows.map((row) => ({
       id: row.id,
@@ -973,6 +1004,8 @@ export const listComments = createServerFn({ method: "POST" })
       body: row.body,
       createdAt: str(row.created_at),
       isMine: row.author_id === context.userId,
+      liked: Boolean(row.liked),
+      likeCount: Number(row.like_count) || 0,
     }));
   });
 
@@ -993,7 +1026,7 @@ export const addComment = createServerFn({ method: "POST" })
       insert into comments (id, post_id, author_id, body) values (${commentId}, ${data.postId}, ${context.userId}, ${data.body})
     `;
     await notify(sql, post.authorId, context.userId, "comment", post.id, data.body);
-    await notifyMentions(sql, context.userId, data.body, post.id);
+    await notifyCommentThread(sql, context.userId, data.body, post.id, post.authorId);
     return { id: commentId };
   });
 
@@ -1005,6 +1038,30 @@ export const deleteComment = createServerFn({ method: "POST" })
     const rows = await sql`delete from comments where id = ${data.id} and author_id = ${context.userId} returning id`;
     if (!rows.length) fail("You can only remove your own comments.");
     return { ok: true as const };
+  });
+
+export const toggleCommentLike = createServerFn({ method: "POST" })
+  .middleware([authMiddleware])
+  .validator((input: { id: string }) => ({ id: text(input?.id, 80) }))
+  .handler(async ({ context, data }) => {
+    const sql = await ready(context.userId);
+    const rows = await sql<{ id: string; post_id: string; author_id: string }>`
+      select id, post_id, author_id from comments where id = ${data.id}
+    `;
+    const comment = rows[0];
+    if (!comment) fail("That comment is gone.");
+    const visible = await postsWhere(sql, context.userId, (ph) => `p.id = ${ph(comment.post_id)}`, 1);
+    if (!visible.items.length) fail("That post isn't available.");
+    const existing = await sql<{ user_id: string }>`
+      select user_id from comment_likes where user_id = ${context.userId} and comment_id = ${data.id}
+    `;
+    if (existing.length) {
+      await sql`delete from comment_likes where user_id = ${context.userId} and comment_id = ${data.id}`;
+      return { liked: false };
+    }
+    await sql`insert into comment_likes (user_id, comment_id) values (${context.userId}, ${data.id}) on conflict do nothing`;
+    await notify(sql, comment.author_id, context.userId, "comment_like", comment.post_id, "liked your comment");
+    return { liked: true };
   });
 
 export const listStories = createServerFn({ method: "GET" })
@@ -1631,6 +1688,8 @@ export const listReelComments = createServerFn({ method: "POST" })
       body: row.body,
       createdAt: str(row.created_at),
       isMine: row.author_id === context.userId,
+      liked: false,
+      likeCount: 0,
     }));
   });
 
@@ -1987,6 +2046,8 @@ export const reactToMessage = createServerFn({ method: "POST" })
       await sql`delete from message_reactions where message_id = ${data.id} and user_id = ${context.userId} and emoji = ${data.emoji}`;
     } else {
       await sql`insert into message_reactions (message_id, user_id, emoji) values (${data.id}, ${context.userId}, ${data.emoji})`;
+      const sender = await sql<{ sender_id: string }>`select sender_id from messages where id = ${data.id}`;
+      if (sender[0]) await notify(sql, sender[0].sender_id, context.userId, "message_reaction", conversationId, `reacted ${data.emoji}`);
     }
     return { ok: true as const };
   });
@@ -2184,6 +2245,115 @@ export const markNoticesRead = createServerFn({ method: "POST" })
   .handler(async ({ context }) => {
     const sql = await ready(context.userId);
     await sql`update notifications set read_at = now() where recipient_id = ${context.userId} and read_at is null`;
+    return { ok: true as const };
+  });
+
+export const getPushConfig = createServerFn({ method: "GET" })
+  .middleware([authMiddleware])
+  .handler(async () => ({
+    publicKey: process.env.VAPID_PUBLIC_KEY || "",
+    enabled: Boolean(process.env.VAPID_PUBLIC_KEY && process.env.VAPID_PRIVATE_KEY),
+  }));
+
+export const savePushSubscription = createServerFn({ method: "POST" })
+  .middleware([authMiddleware])
+  .validator((input: { endpoint?: string; keys?: { p256dh?: string; auth?: string } }) => {
+    const endpoint = text(input?.endpoint, 2000);
+    const p256dh = text(input?.keys?.p256dh, 400);
+    const auth = text(input?.keys?.auth, 400);
+    if (!endpoint || !p256dh || !auth) fail("That push subscription is incomplete.");
+    return { endpoint, p256dh, auth };
+  })
+  .handler(async ({ context, data }) => {
+    const sql = await ready(context.userId);
+    await sql`
+      insert into push_subscriptions (id, user_id, endpoint, p256dh, auth)
+      values (${id()}, ${context.userId}, ${data.endpoint}, ${data.p256dh}, ${data.auth})
+      on conflict (endpoint) do update set user_id = ${context.userId}, p256dh = ${data.p256dh}, auth = ${data.auth}
+    `;
+    return { ok: true as const };
+  });
+
+export const getNoticePrefs = createServerFn({ method: "GET" })
+  .middleware([authMiddleware])
+  .handler(async ({ context }) => {
+    const sql = await ready(context.userId);
+    const rows = await sql<{
+      push_enabled: boolean;
+      likes: boolean;
+      comments: boolean;
+      follows: boolean;
+      messages: boolean;
+      mentions: boolean;
+      stories: boolean;
+    }>`
+      select push_enabled, likes, comments, follows, messages, mentions, stories
+      from notification_prefs where user_id = ${context.userId}
+    `;
+    const row = rows[0];
+    return {
+      push: row ? row.push_enabled !== false : true,
+      likes: row ? row.likes !== false : true,
+      comments: row ? row.comments !== false : true,
+      follows: row ? row.follows !== false : true,
+      messages: row ? row.messages !== false : true,
+      mentions: row ? row.mentions !== false : true,
+      stories: row ? row.stories !== false : true,
+    };
+  });
+
+export const setNoticePrefs = createServerFn({ method: "POST" })
+  .middleware([authMiddleware])
+  .validator((input: {
+    push?: boolean;
+    likes?: boolean;
+    comments?: boolean;
+    follows?: boolean;
+    messages?: boolean;
+    mentions?: boolean;
+    stories?: boolean;
+  }) => ({
+    push: input?.push !== false,
+    likes: input?.likes !== false,
+    comments: input?.comments !== false,
+    follows: input?.follows !== false,
+    messages: input?.messages !== false,
+    mentions: input?.mentions !== false,
+    stories: input?.stories !== false,
+  }))
+  .handler(async ({ context, data }) => {
+    const sql = await ready(context.userId);
+    await sql`
+      insert into notification_prefs (user_id, push_enabled, likes, comments, follows, messages, mentions, stories)
+      values (${context.userId}, ${data.push}, ${data.likes}, ${data.comments}, ${data.follows}, ${data.messages}, ${data.mentions}, ${data.stories})
+      on conflict (user_id) do update set
+        push_enabled = ${data.push},
+        likes = ${data.likes},
+        comments = ${data.comments},
+        follows = ${data.follows},
+        messages = ${data.messages},
+        mentions = ${data.mentions},
+        stories = ${data.stories}
+    `;
+    return data;
+  });
+
+export const seeStory = createServerFn({ method: "POST" })
+  .middleware([authMiddleware])
+  .validator((input: { id?: string }) => ({ id: text(input?.id, 80) }))
+  .handler(async ({ context, data }) => {
+    const sql = await ready(context.userId);
+    const rows = await sql<{ author_id: string }>`
+      select author_id from stories where id = ${data.id} and expires_at > now()
+    `;
+    const author = rows[0]?.author_id;
+    if (!author || author === context.userId) return { ok: true as const };
+    const seen = await sql<{ story_id: string }>`
+      insert into story_views (story_id, viewer_id) values (${data.id}, ${context.userId})
+      on conflict do nothing
+      returning story_id
+    `;
+    if (seen.length) await notify(sql, author, context.userId, "story", data.id, "viewed your story");
     return { ok: true as const };
   });
 

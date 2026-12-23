@@ -29,8 +29,8 @@ function HomePage() {
   });
   const posts = feed.data?.pages.flatMap((page) => page.items) ?? [];
   return (
-    <div className="mx-auto grid max-w-6xl gap-6 px-4 py-5 lg:grid-cols-[minmax(0,40rem)_20rem]">
-      <div className="space-y-4">
+    <div className="mx-auto grid w-full min-w-0 max-w-6xl gap-6 px-4 py-5 lg:grid-cols-[minmax(0,40rem)_minmax(0,20rem)]">
+      <div className="min-w-0 space-y-4">
         <header className="px-1">
           <p className="kicker">One grove</p>
           <h1 className="font-display text-3xl leading-tight sm:text-4xl">Pictures, people, and the notes between you.</h1>
@@ -68,7 +68,7 @@ function HomePage() {
           </button>
         ) : null}
       </div>
-      <aside className="space-y-4">
+      <aside className="min-w-0 space-y-4">
         <Whispers />
         <Circle />
         <Gatherings />
@@ -87,7 +87,7 @@ function HomePage() {
 
 function Lanes() {
   return (
-    <div className="flex gap-2 overflow-x-auto pb-1">
+    <div className="flex max-w-full gap-2 overflow-x-auto pb-1">
       <Link to="/reels" className="lane">
         <Clapperboard className="size-4 text-clay" />
         <strong>Reels</strong>

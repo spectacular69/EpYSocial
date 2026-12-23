@@ -11,7 +11,7 @@ export function Wordmark({ light = false, className = "" }: { light?: boolean; c
   const rest = light ? "text-on-photo" : "text-ink";
   const quiet = light ? "text-on-photo/80" : "text-muted";
   return (
-    <span className={`font-display text-2xl tracking-tight whitespace-nowrap ${rest} ${className}`}>
+    <span className={`inline-block max-w-full font-display text-2xl tracking-tight ${rest} ${className}`}>
       <span className={mark}>£</span>pY
       <span className={`ml-1 font-sans text-[0.55em] font-medium tracking-normal ${quiet}`}>Social</span>
     </span>
