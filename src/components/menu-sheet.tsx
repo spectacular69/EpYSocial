@@ -121,6 +121,15 @@ export function MenuSheet({ open, onClose }: { open: boolean; onClose: () => voi
         <div className="mt-4 flex-1 space-y-5 overflow-y-auto px-4 pb-10">
           {panel === "home" ? (
             <>
+              <Group title="Look">
+                <a className="menu-row" href="/demo/">
+                  <Sparkles className="size-4" />
+                  <span>
+                    <span className="block font-semibold">Demo view</span>
+                    <span className="block text-xs text-muted">A sample grove you can click through. Nothing is saved.</span>
+                  </span>
+                </a>
+              </Group>
               <Group title="You">
                 {me.data ? (
                   <Row icon={UserRound} label="Edit personal information" hint="Name, portrait, bio, place" to="/u/$username" params={{ username: me.data.username }} hash="edit" onClick={onClose} />
