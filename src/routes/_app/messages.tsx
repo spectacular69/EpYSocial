@@ -9,7 +9,11 @@ function MessagesPage() {
   const threads = useQuery({ queryKey: ["threads"], queryFn: () => listThreads(), refetchInterval: 4000 });
   return (
     <div className="mx-auto max-w-xl space-y-4 px-4 py-5">
-      <h1 className="font-display text-4xl">Messages</h1>
+      <header>
+        <p className="kicker">Private</p>
+        <h1 className="font-display text-4xl">Whispers</h1>
+        <p className="mt-1 text-sm text-muted">A conversation belongs to the people in it. No ads, no public feed.</p>
+      </header>
       {threads.isLoading ? <p className="text-muted">Loading messages…</p> : null}
       {threads.data?.length === 0 ? (
         <EmptyGrove title="No conversations yet." body="Open someone's profile and send a note. Only the two of you can read it." />

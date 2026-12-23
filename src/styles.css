@@ -68,7 +68,10 @@
   body {
     margin: 0;
     min-height: 100dvh;
-    background: var(--paper);
+    background:
+      radial-gradient(980px 420px at -8% -12%, color-mix(in srgb, var(--gold) 22%, transparent), transparent 58%),
+      radial-gradient(760px 380px at 110% -8%, color-mix(in srgb, var(--moss) 16%, transparent), transparent 52%),
+      var(--paper);
     color: var(--ink);
     font-family: var(--font-sans);
     line-height: 1.5;
@@ -204,6 +207,48 @@
 .story-moss { background: #1f4d34; color: #f4fff7; }
 .story-ink { background: #1b241c; color: #fff8ef; }
 .story-gold { background: #e2b15a; color: #1b241c; }
+
+.kicker {
+  font-size: 0.72rem;
+  font-weight: 650;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+  color: var(--gold);
+}
+
+.story-ring {
+  background: conic-gradient(from 200deg, var(--clay), var(--gold), var(--moss), var(--clay));
+  padding: 2px;
+  border-radius: 999px;
+}
+
+.lane {
+  display: flex;
+  min-width: 8.5rem;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 0.35rem;
+  min-height: 5.5rem;
+  padding: 0.85rem 0.9rem;
+  border-radius: 1.15rem;
+  border: 1px solid var(--line);
+  background: color-mix(in srgb, var(--card) 88%, transparent);
+}
+
+.lane strong {
+  font-family: var(--font-display);
+  font-size: 1.15rem;
+  font-weight: 560;
+  line-height: 1.1;
+}
+
+.gallery-media {
+  display: block;
+  width: 100%;
+  max-height: 36rem;
+  object-fit: cover;
+  background: var(--ink);
+}
 
 @media (prefers-reduced-motion: reduce) {
   .reel-scroller {

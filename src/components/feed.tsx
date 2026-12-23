@@ -142,7 +142,13 @@ export function PostCard({ post }: { post: Post }) {
           ) : null}
         </div>
       </header>
-      <div className="space-y-3 px-4 pb-3">
+      {post.mediaUrl && post.mediaKind === "image" ? (
+        <img src={post.mediaUrl} alt="" className="gallery-media" />
+      ) : null}
+      {post.mediaUrl && post.mediaKind === "video" ? (
+        <video src={post.mediaUrl} controls playsInline className="gallery-media" />
+      ) : null}
+      <div className="space-y-3 px-4 py-3">
         {editing ? (
           <form
             className="space-y-2"
@@ -159,12 +165,6 @@ export function PostCard({ post }: { post: Post }) {
           </form>
         ) : post.body ? (
           <RichText text={post.body} />
-        ) : null}
-        {post.mediaUrl && post.mediaKind === "image" ? (
-          <img src={post.mediaUrl} alt="" className="max-h-[32rem] w-full rounded-2xl object-cover" />
-        ) : null}
-        {post.mediaUrl && post.mediaKind === "video" ? (
-          <video src={post.mediaUrl} controls playsInline className="max-h-[32rem] w-full rounded-2xl bg-ink" />
         ) : null}
         {post.repostOf ? (
           <div className="rounded-2xl border border-line p-3">
@@ -377,7 +377,7 @@ export function StoryRail() {
         </button>
         {others.map((group) => (
           <button key={group[0].authorId} type="button" className="w-16 shrink-0 text-center" onClick={() => open(group)}>
-            <span className="mx-auto grid h-16 w-16 place-items-center rounded-full bg-clay p-0.5">
+            <span className="story-ring mx-auto grid h-16 w-16 place-items-center">
               <Avatar src={group[0].avatarUrl} name={group[0].displayName} className="h-14 w-14 ring-2 ring-card" />
             </span>
             <span className="mt-1 block truncate text-xs">{group[0].username}</span>

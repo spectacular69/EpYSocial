@@ -54,7 +54,7 @@ function LoginPage() {
         <div className="relative z-10 flex h-full flex-col justify-end p-6 text-on-photo sm:p-10">
           <Mark className="h-24 w-24" />
           <Wordmark light className="mt-2 text-4xl sm:text-5xl" />
-          <p className="mt-3 max-w-md text-lg text-on-photo">A grove for your people, your pictures, and a quiet intelligence.</p>
+          <p className="mt-3 max-w-md text-lg text-on-photo">Pictures, a circle of people, and private notes. One grove. No ads.</p>
           <p className="mt-2 max-w-sm text-on-photo/85">Art and nature, kept for the ones you choose to walk with.</p>
         </div>
       </section>
