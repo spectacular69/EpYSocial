@@ -87,6 +87,7 @@ function brokerProfile(profile: Record<string, unknown>) {
   const imageCandidate =
     textField(profile.picture) ||
     textField(profile.image) ||
+    textField(profile.profile_image_url_https) ||
     textField(profile.avatar_url) ||
     textField(profile.profile_image_url);
   const image = imageCandidate.startsWith("https://") ? imageCandidate : "";
@@ -199,6 +200,8 @@ const grokOAuthPlugin = authConfigured
         // mapper drops `image` when the payload uses that field instead of
         // `picture`, and it rejects the login entirely when `name` is absent.
         mapProfileToUser: (profile) => brokerProfile(profile),
+        // A later sign-in must not replace a name or picture the person already saved.
+        overrideUserInfo: false,
       })),
     })
   : null;
@@ -234,6 +237,7 @@ export const auth = betterAuth({
       // else created at that address. Linking still works after the person is
       // signed in and chooses Connect in the menu.
       requireLocalEmailVerified: true,
+      updateUserInfoOnLink: false,
     },
   },
 

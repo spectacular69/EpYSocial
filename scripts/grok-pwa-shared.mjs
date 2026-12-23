@@ -157,8 +157,23 @@ export function renderInstallPageHtml(template, { host, url } = {}) {
     .replaceAll("{{APP_URL}}", escapeHtml(stripInstallParams(url)));
 }
 
-export function renderWebManifest(hostHeader) {
-  const name = appNameFromHost(hostHeader);
+export function renderWebManifest(hostHeader, site = {}) {
+  const hostName = appNameFromHost(hostHeader);
+  const siteTitle = String(site?.title ?? "").trim();
+  // Published *.grok.me hosts keep the slug name. Other hosts (the Vercel
+  // test URL) were falling through to "Grok App", which is what Android
+  // showed on the home screen. The product title is the launcher name there.
+  const name = hostName !== DEFAULT_APP_NAME ? hostName : siteTitle || hostName;
+  const branded = name === siteTitle && Array.isArray(site?.icons) && site.icons.length > 0;
+  const icons = branded
+    ? site.icons
+    : [
+        {
+          src: "/__grok/icon-180.png",
+          sizes: "180x180",
+          type: "image/png",
+        },
+      ];
   return JSON.stringify(
     {
       name,
@@ -169,25 +184,19 @@ export function renderWebManifest(hostHeader) {
       display: "standalone",
       background_color: "#000000",
       theme_color: "#000000",
-      icons: [
-        {
-          src: "/__grok/icon-180.png",
-          sizes: "180x180",
-          type: "image/png",
-        },
-      ],
+      icons,
     },
     null,
     2,
   );
 }
 
-export function grokPwaHeadTags(appName = DEFAULT_APP_NAME) {
+export function grokPwaHeadTags(appName = DEFAULT_APP_NAME, appleIcon = "/__grok/icon-180.png") {
   return [
     // Standalone display comes from the manifest ("display": "standalone");
     // the legacy *-web-app-capable metas it replaces are deliberately absent.
     ["manifest", '<link rel="manifest" href="/__grok/manifest.webmanifest">'],
-    ["apple-touch-icon", '<link rel="apple-touch-icon" href="/__grok/icon-180.png">'],
+    ["apple-touch-icon", `<link rel="apple-touch-icon" href="${escapeHtml(appleIcon)}">`],
     [
       "apple-mobile-web-app-title",
       `<meta name="apple-mobile-web-app-title" content="${escapeHtml(appName)}">`,
@@ -285,6 +294,24 @@ export function snapshotOgIdentity(cwd = process.cwd()) {
   }
   if (existsSync(join(cwd, "public/x-banner.jpg"))) {
     site.banner = site.banner || "/x-banner.jpg";
+  }
+  if (
+    existsSync(join(cwd, "public/brand/icon-192.png")) &&
+    existsSync(join(cwd, "public/brand/icon-512.png"))
+  ) {
+    site.icons = [
+      { src: "/brand/icon-192.png", sizes: "192x192", type: "image/png", purpose: "any" },
+      { src: "/brand/icon-512.png", sizes: "512x512", type: "image/png", purpose: "any" },
+    ];
+    if (existsSync(join(cwd, "public/brand/icon-maskable-512.png"))) {
+      site.icons.push(
+        { src: "/brand/icon-maskable-192.png", sizes: "192x192", type: "image/png", purpose: "maskable" },
+        { src: "/brand/icon-maskable-512.png", sizes: "512x512", type: "image/png", purpose: "maskable" },
+      );
+    }
+    if (existsSync(join(cwd, "public/brand/apple-touch-icon.png"))) {
+      site.appleTouchIcon = "/brand/apple-touch-icon.png";
+    }
   }
   return { site };
 }
@@ -448,10 +475,18 @@ export function injectGrokPwaHead(html, ctx = {}) {
   let next = stripShareMetaTags(html);
   if (!readGrokExtensionsEnabled()) next = stripGrokExtensionsScript(next);
 
-  const missing = grokPwaHeadTags(appName)
+  const appleIcon = String(site.appleTouchIcon || "/__grok/icon-180.png");
+  if (site.appleTouchIcon) {
+    next = next.replace(
+      /<link\b[^>]*rel=["']apple-touch-icon["'][^>]*>/gi,
+      `<link rel="apple-touch-icon" href="${escapeHtml(appleIcon)}">`,
+    );
+  }
+
+  const missing = grokPwaHeadTags(appName, appleIcon)
     .filter(([key]) => {
       if (key === "manifest") return !next.includes('href="/__grok/manifest.webmanifest"');
-      if (key === "apple-touch-icon") return !next.includes('href="/__grok/icon-180.png"');
+      if (key === "apple-touch-icon") return !next.includes(`href="${appleIcon}"`);
       return !next.includes(`name="${key}"`);
     })
     .map(([, tag]) => tag);
