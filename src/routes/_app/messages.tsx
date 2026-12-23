@@ -1,4 +1,4 @@
-import { createFileRoute, Link } from "@tanstack/react-router";
+import { createFileRoute, Link, Outlet, useRouterState } from "@tanstack/react-router";
 import { useQuery } from "@tanstack/react-query";
 import { useState } from "react";
 import { Avatar, EmptyGrove, timeAgo } from "@/components/brand";
@@ -8,6 +8,7 @@ import { listThreads, pollCall } from "@/lib/social/server";
 export const Route = createFileRoute("/_app/messages")({ component: MessagesPage });
 
 function MessagesPage() {
+  const path = useRouterState({ select: (state) => state.location.pathname });
   const [query, setQuery] = useState("");
   const threads = useQuery({ queryKey: ["threads"], queryFn: () => listThreads(), refetchInterval: 4000 });
   const incoming = useQuery({
@@ -21,6 +22,7 @@ function MessagesPage() {
     return thread.title.toLowerCase().includes(needle) || thread.lastBody.toLowerCase().includes(needle);
   });
   const call = incoming.data?.call;
+  if (path.startsWith("/messages/")) return <Outlet />;
   return (
     <div className="mx-auto max-w-xl space-y-4 px-4 py-5">
       <header>

@@ -1,4 +1,4 @@
-import { createFileRoute, Link } from "@tanstack/react-router";
+import { createFileRoute, Link, Outlet, useRouterState } from "@tanstack/react-router";
 import { useQuery } from "@tanstack/react-query";
 import { EmptyGrove } from "@/components/brand";
 import { useCreate } from "@/lib/social/create-store";
@@ -7,10 +7,12 @@ import { listGroups } from "@/lib/social/server";
 export const Route = createFileRoute("/_app/groups")({ component: GroupsPage });
 
 function GroupsPage() {
+  const path = useRouterState({ select: (state) => state.location.pathname });
   const openCreate = useCreate((state) => state.openCreate);
   const groups = useQuery({ queryKey: ["groups"], queryFn: () => listGroups() });
   const mine = groups.data?.filter((group) => group.myStatus === "active") ?? [];
   const discover = groups.data?.filter((group) => group.myStatus !== "active") ?? [];
+  if (path.startsWith("/groups/")) return <Outlet />;
   return (
     <div className="mx-auto max-w-xl space-y-5 px-4 py-5">
       <div className="flex items-end justify-between gap-3">
