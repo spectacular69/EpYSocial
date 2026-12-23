@@ -1,9 +1,9 @@
-import { createFileRoute, useNavigate } from "@tanstack/react-router";
+import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { Bookmark, Clapperboard, Users } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
-import { Avatar, messageOf, welcomeWide } from "@/components/brand";
-import { PostList } from "@/components/feed";
+import { Avatar, messageOf } from "@/components/brand";
 import { fileToImageData } from "@/lib/social/media";
 import { getProfile, listProfilePosts, listRelations, openThread, setFollow, setFriend, updateProfile } from "@/lib/social/server";
 import type { Profile } from "@/lib/social/types";
@@ -14,7 +14,7 @@ function ProfilePage() {
   const { username } = Route.useParams();
   const qc = useQueryClient();
   const navigate = useNavigate();
-  const [tab, setTab] = useState<"posts" | "reels" | "people">("posts");
+  const [tab, setTab] = useState<"posts" | "shorts" | "photos" | "people">("posts");
   const [editing, setEditing] = useState(false);
   const [peopleKind, setPeopleKind] = useState<"followers" | "following" | "friends">("followers");
   const profile = useQuery({ queryKey: ["profile", username], queryFn: () => getProfile({ data: { username } }) });
@@ -56,76 +56,148 @@ function ProfilePage() {
   if (profile.isLoading) return <p className="px-4 py-8 text-muted">Loading profile…</p>;
   if (profile.isError || !profile.data) return <p className="px-4 py-8 text-danger">{messageOf(profile.error)}</p>;
   const person = profile.data;
+  const posts = body.data?.posts ?? [];
+  const photos = posts.filter((post) => post.mediaKind === "image" && post.mediaUrl);
+  const shown = tab === "photos" ? photos : posts;
   return (
-    <div className="mx-auto max-w-xl">
-      <div className="relative h-44">
-        <img src={person.coverUrl || welcomeWide} alt="" className="h-full w-full object-cover" />
-      </div>
-      <div className="px-4">
-        <div className="-mt-10 flex items-end justify-between">
-          <Avatar src={person.avatarUrl} name={person.displayName} className="h-24 w-24 ring-4 ring-paper text-2xl" />
+    <div className="mx-auto max-w-xl pb-8">
+      <section className="px-4 pt-6 text-center">
+        <Avatar src={person.avatarUrl} name={person.displayName} className="mx-auto h-24 w-24 text-3xl ring-2 ring-gold ring-offset-4 ring-offset-paper" />
+        <h1 className="mt-4 flex items-center justify-center gap-1.5 text-lg font-semibold tracking-tight">
+          {person.username}
+          <span className="grid h-4 w-4 place-items-center rounded-full bg-gold text-[9px] font-black text-ink">✓</span>
+        </h1>
+        <p className="text-xs text-muted">{person.displayName} · {labelType(person.accountType)}</p>
+        {person.bio ? <p className="mx-auto mt-3 max-w-[38ch] text-xs leading-relaxed whitespace-pre-wrap">{person.bio}</p> : null}
+        {person.location ? <p className="mt-1 text-xs text-muted">{person.location}</p> : null}
+        <div className="mt-4 flex flex-wrap justify-center gap-2">
           {person.isMe ? (
-            <button type="button" className="btn btn-ghost" onClick={() => setEditing(true)}>Edit grove</button>
+            <button type="button" className="btn btn-primary" onClick={() => setEditing(true)}>Edit profile</button>
           ) : (
-            <div className="flex gap-2">
+            <>
               <button type="button" className="btn btn-primary" onClick={() => follow.mutate()}>{person.isFollowing ? "Following" : "Follow"}</button>
               <button type="button" className="btn btn-ghost" onClick={() => friend.mutate()}>{friendLabel(person)}</button>
               <button type="button" className="btn btn-ghost" onClick={() => message.mutate()}>Message</button>
-            </div>
+            </>
           )}
         </div>
-        <h1 className="mt-3 font-display text-3xl">{person.displayName}</h1>
-        <p className="text-muted">@{person.username} · {person.accountType}</p>
-        {person.bio ? <p className="mt-2 whitespace-pre-wrap">{person.bio}</p> : null}
-        <p className="mt-1 text-sm text-muted">{[person.location, person.website].filter(Boolean).join(" · ")}</p>
-        <div className="mt-4 flex gap-4 text-sm">
-          <button type="button" onClick={() => { setTab("people"); setPeopleKind("followers"); }}><b className="tabular-nums">{person.followers}</b> followers</button>
-          <button type="button" onClick={() => { setTab("people"); setPeopleKind("following"); }}><b className="tabular-nums">{person.following}</b> following</button>
-          <span><b className="tabular-nums">{person.postCount}</b> posts</span>
+        <dl className="mt-6 grid grid-cols-3 gap-2 rounded-3xl bg-card py-4 ring-1 ring-line">
+          <Stat value={person.followers} label="Followers" onClick={() => { setTab("people"); setPeopleKind("followers"); }} />
+          <Stat value={person.following} label="Following" onClick={() => { setTab("people"); setPeopleKind("following"); }} />
+          <Stat value={person.likesReceived} label="Likes" />
+        </dl>
+        <div className="mt-3 grid grid-cols-3 gap-2 text-[10px] font-medium">
+          <Link to="/groups" className="rounded-2xl bg-moss-soft py-3 text-ink">
+            <Users className="mx-auto mb-1 size-4" />
+            Groves
+          </Link>
+          <Link to="/saved" className="rounded-2xl bg-moss-soft py-3 text-ink">
+            <Bookmark className="mx-auto mb-1 size-4" />
+            Saved
+          </Link>
+          <button type="button" className="rounded-2xl bg-moss-soft py-3" onClick={() => setTab("shorts")}>
+            <Clapperboard className="mx-auto mb-1 size-4" />
+            Shorts
+          </button>
         </div>
-        <div className="mt-4 flex gap-2">
-          {(["posts", "reels", "people"] as const).map((item) => (
-            <button key={item} type="button" className={`btn capitalize ${tab === item ? "btn-moss" : "btn-ghost"}`} onClick={() => setTab(item)}>{item}</button>
-          ))}
-        </div>
-        <div className="py-4">
-          {body.data?.locked ? <p className="grove p-4 text-sm">This grove is private. Follow to see what's planted.</p> : null}
-          {tab === "posts" && body.data && !body.data.locked ? <PostList posts={body.data.posts} /> : null}
-          {tab === "reels" && body.data && !body.data.locked ? (
-            <ul className="space-y-2">
-              {body.data.reels.length === 0 ? <p className="text-muted">No reels yet.</p> : null}
-              {body.data.reels.map((reel) => (
-                <li key={reel.id} className="grove p-3 text-sm">
-                  <span className="font-semibold">{reel.caption || "Reel"}</span>
-                  <span className="block text-muted tabular-nums">{reel.likeCount} likes · {reel.viewCount} views</span>
-                </li>
-              ))}
-            </ul>
-          ) : null}
-          {tab === "people" ? (
-            <div className="space-y-2">
-              <div className="flex gap-2">
-                {(["followers", "following", "friends"] as const).map((kind) => (
-                  <button key={kind} type="button" className={`btn capitalize ${peopleKind === kind ? "btn-ghost border-clay" : "btn-ghost"}`} onClick={() => setPeopleKind(kind)}>{kind}</button>
-                ))}
-              </div>
-              {people.data?.map((item) => (
-                <a key={item.userId} href={`/u/${item.username}`} className="grove flex items-center gap-3 p-3">
-                  <Avatar src={item.avatarUrl} name={item.displayName} className="h-10 w-10" />
-                  <span>
-                    <span className="block font-semibold">{item.displayName}</span>
-                    <span className="text-sm text-muted">@{item.username}</span>
-                  </span>
-                </a>
+      </section>
+      <nav className="mt-6 flex gap-5 overflow-x-auto border-b border-line px-4 text-xs font-medium">
+        {([
+          ["posts", "Posts"],
+          ["shorts", "Shorts"],
+          ["photos", "Photos"],
+          ["people", "People"],
+        ] as const).map(([id, label]) => (
+          <button
+            key={id}
+            type="button"
+            className={`shrink-0 border-b-2 pb-2 ${tab === id ? "border-gold text-gold" : "border-transparent text-muted"}`}
+            onClick={() => setTab(id)}
+          >
+            {label}
+          </button>
+        ))}
+      </nav>
+      <div className="pt-0.5">
+        {body.data?.locked ? <p className="m-4 grove p-4 text-sm">This grove is private. Follow to see what's planted.</p> : null}
+        {tab !== "people" && tab !== "shorts" && body.data && !body.data.locked ? (
+          shown.length === 0 ? <p className="px-4 py-8 text-center text-sm text-muted">Nothing here yet.</p> : (
+            <div className="grid grid-cols-3 gap-0.5">
+              {shown.map((post) => (
+                <Link key={post.id} to="/p/$postId" params={{ postId: post.id }} className="aspect-square overflow-hidden bg-moss-soft">
+                  {post.mediaUrl && post.mediaKind === "image" ? (
+                    <img src={post.mediaUrl} alt="" className="h-full w-full object-cover" />
+                  ) : (
+                    <span className="flex h-full items-end p-2 text-left text-[11px] leading-snug">{post.body || "Note"}</span>
+                  )}
+                </Link>
               ))}
             </div>
-          ) : null}
-          {body.isLoading ? <p className="text-muted">Loading profile…</p> : null}
-        </div>
+          )
+        ) : null}
+        {tab === "shorts" && body.data && !body.data.locked ? (
+          body.data.reels.length === 0 ? <p className="px-4 py-8 text-center text-sm text-muted">No shorts yet.</p> : (
+            <div className="grid grid-cols-3 gap-0.5">
+              {body.data.reels.map((reel) => (
+                <Link key={reel.id} to="/reels" className="relative aspect-[3/4] overflow-hidden bg-ink text-on-photo">
+                  {reel.posterUrl ? <img src={reel.posterUrl} alt="" className="h-full w-full object-cover" /> : null}
+                  <span className="absolute inset-x-0 bottom-0 bg-ink/50 p-2 text-[11px]">{reel.caption || "Short"}</span>
+                </Link>
+              ))}
+            </div>
+          )
+        ) : null}
+        {tab === "people" ? (
+          <div className="space-y-2 px-4 py-4">
+            <div className="flex gap-2">
+              {(["followers", "following", "friends"] as const).map((kind) => (
+                <button key={kind} type="button" className={`btn capitalize ${peopleKind === kind ? "btn-moss" : "btn-ghost"}`} onClick={() => setPeopleKind(kind)}>{kind}</button>
+              ))}
+            </div>
+            {people.data?.length === 0 ? <p className="text-sm text-muted">No one here yet.</p> : null}
+            {people.data?.map((item) => (
+              <Link key={item.userId} to="/u/$username" params={{ username: item.username }} className="grove flex items-center gap-3 p-3">
+                <Avatar src={item.avatarUrl} name={item.displayName} className="h-10 w-10" />
+                <span>
+                  <span className="block font-semibold">{item.displayName}</span>
+                  <span className="text-sm text-muted">@{item.username}</span>
+                </span>
+              </Link>
+            ))}
+          </div>
+        ) : null}
+        {body.isLoading ? <p className="px-4 py-6 text-muted">Loading profile…</p> : null}
       </div>
       {editing && person.isMe ? <EditProfile person={person} onClose={() => setEditing(false)} /> : null}
     </div>
   );
+}
+
+function Stat({ value, label, onClick }: { value: number; label: string; onClick?: () => void }) {
+  const inner = (
+    <>
+      <dd className="text-sm font-semibold tabular-nums">{compact(value)}</dd>
+      <dt className="text-[10px] text-muted">{label}</dt>
+    </>
+  );
+  if (!onClick) return <div>{inner}</div>;
+  return <button type="button" onClick={onClick}>{inner}</button>;
+}
+
+function compact(value: number) {
+  if (value >= 1_000_000) return `${trim(value / 1_000_000)}M`;
+  if (value >= 10_000) return `${trim(value / 1_000)}K`;
+  return String(value);
+}
+
+function trim(value: number) {
+  return value.toFixed(1).replace(/\.0$/, "");
+}
+
+function labelType(value: Profile["accountType"]) {
+  if (value === "creator") return "Creator";
+  if (value === "business") return "Business";
+  return "Personal";
 }
 
 function friendLabel(person: Profile) {

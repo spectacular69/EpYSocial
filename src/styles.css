@@ -250,6 +250,37 @@
   background: var(--ink);
 }
 
+.dock {
+  position: fixed;
+  right: 1rem;
+  bottom: 1.15rem;
+  left: 1rem;
+  z-index: 40;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--ink) 94%, transparent);
+  padding: 0.45rem 1.15rem;
+  color: color-mix(in srgb, var(--paper) 62%, transparent);
+  box-shadow: 0 16px 40px rgb(18 24 19 / 0.28);
+}
+
+.dock a[data-active="true"] {
+  color: var(--gold);
+}
+
+.dock-create {
+  display: grid;
+  height: 2.75rem;
+  width: 2.75rem;
+  place-items: center;
+  border-radius: 999px;
+  background: var(--gold);
+  color: #1b241c;
+  box-shadow: 0 0 0 4px color-mix(in srgb, var(--ink) 94%, transparent);
+}
+
 @media (prefers-reduced-motion: reduce) {
   .reel-scroller {
     scroll-behavior: auto;

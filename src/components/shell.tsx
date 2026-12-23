@@ -98,23 +98,14 @@ export function Shell({ children }: { children: ReactNode }) {
         <div className="pb-24 md:pb-8">{children}</div>
       </div>
 
-      <nav className="fixed inset-x-0 bottom-0 z-30 grid grid-cols-5 border-t border-line bg-card/95 px-1 py-1 backdrop-blur md:hidden">
+      <nav className="dock md:hidden" aria-label="Primary">
         <Tab to="/" label="Home" icon={Home} active={path === "/"} />
         <Tab to="/explore" label="Explore" icon={Compass} active={path.startsWith("/explore")} />
-        <button type="button" className="grid place-items-center" onClick={() => openCreate("post")} aria-label="Create">
-          <span className="grid h-11 w-11 place-items-center rounded-full bg-clay text-clay-ink">
-            <Plus className="size-5" />
-          </span>
+        <button type="button" className="dock-create" onClick={() => openCreate("post")} aria-label="Create">
+          <Plus className="size-5" />
         </button>
+        <Tab to="/ai" label="AI" icon={Sparkles} active={path.startsWith("/ai")} />
         <Tab to="/messages" label="Messages" icon={MessageCircle} active={path.startsWith("/messages")} dot={(badges.data?.messages ?? 0) > 0} />
-        {me.data ? (
-          <Link to="/u/$username" params={{ username: me.data.username }} className={`grid place-items-center py-1 text-xs font-semibold ${path.startsWith("/u/") ? "text-ink" : "text-muted"}`}>
-            <span className="grid h-6 w-6 place-items-center rounded-full bg-moss-soft text-xs">£</span>
-            You
-          </Link>
-        ) : (
-          <Link to="/settings" className="grid place-items-center py-1 text-xs font-semibold text-muted">You</Link>
-        )}
       </nav>
       <CreateSheet />
     </div>
@@ -128,17 +119,16 @@ function Tab({
   active,
   dot,
 }: {
-  to: "/" | "/explore" | "/messages";
+  to: "/" | "/explore" | "/messages" | "/ai";
   label: string;
   icon: typeof Home;
   active: boolean;
   dot?: boolean;
 }) {
   return (
-    <Link to={to} className={`relative grid place-items-center py-1 text-xs font-semibold ${active ? "text-ink" : "text-muted"}`} aria-label={label}>
+    <Link to={to} className="relative grid place-items-center p-1.5" aria-label={label} data-active={active}>
       <Icon className="size-5" />
-      <span>{label}</span>
-      {dot ? <span className="absolute top-1 right-5 h-2 w-2 rounded-full bg-clay" /> : null}
+      {dot ? <span className="absolute top-1 right-1 h-1.5 w-1.5 rounded-full bg-gold" /> : null}
     </Link>
   );
 }
