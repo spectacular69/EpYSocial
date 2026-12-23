@@ -122,7 +122,7 @@ export function MenuSheet({ open, onClose }: { open: boolean; onClose: () => voi
           {panel === "home" ? (
             <>
               <Group title="Look">
-                <a className="menu-row" href="/demo/">
+                <a className="menu-row" href="/demo/index.html">
                   <Sparkles className="size-4" />
                   <span>
                     <span className="block font-semibold">Demo view</span>
