@@ -9,15 +9,20 @@ import { searchAll } from "@/lib/social/server";
 export const Route = createFileRoute("/_app/explore")({
   validateSearch: (search: Record<string, unknown>) => ({
     q: typeof search.q === "string" ? search.q : "",
+    focus: search.focus === "1" ? "1" : "",
   }),
   component: ExplorePage,
 });
 
 function ExplorePage() {
-  const { q: initial } = Route.useSearch();
+  const { q: initial, focus } = Route.useSearch();
   const [q, setQ] = useState(initial);
   const [kind, setKind] = useState("all");
   useEffect(() => setQ(initial), [initial]);
+  useEffect(() => {
+    if (focus !== "1") return;
+    document.getElementById("grove-search")?.focus();
+  }, [focus]);
   const results = useQuery({
     queryKey: ["search", q, kind],
     queryFn: () => searchAll({ data: { q, kind } }),
@@ -29,7 +34,7 @@ function ExplorePage() {
   return (
     <div className="mx-auto max-w-3xl space-y-4 px-4 py-5">
       <h1 className="font-display text-4xl">Explore</h1>
-      <input className="field" placeholder="People, posts, groves, reels" value={q} onChange={(event) => setQ(event.target.value)} />
+      <input id="grove-search" className="field" placeholder="People, posts, groves, reels" value={q} onChange={(event) => setQ(event.target.value)} />
       <div className="flex gap-2 overflow-x-auto">
         {["all", "people", "posts", "groups", "reels"].map((item) => (
           <button key={item} type="button" className={`btn shrink-0 capitalize ${kind === item ? "btn-moss" : "btn-ghost"}`} onClick={() => setKind(item)}>

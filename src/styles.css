@@ -242,12 +242,29 @@
   line-height: 1.1;
 }
 
+.menu-row {
+  display: flex;
+  width: 100%;
+  align-items: center;
+  gap: 0.75rem;
+  min-height: 3rem;
+  border-radius: 1rem;
+  padding: 0.55rem 0.7rem;
+  text-align: left;
+  color: inherit;
+}
+
+.menu-row:hover {
+  background: color-mix(in srgb, var(--ink) 5%, transparent);
+}
+
 .gallery-media {
   display: block;
   width: 100%;
   max-height: 36rem;
   object-fit: cover;
   background: var(--ink);
+}
 }
 
 .dock {

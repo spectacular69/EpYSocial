@@ -1,4 +1,4 @@
-import { Link, useRouterState } from "@tanstack/react-router";
+import { Link, useNavigate, useRouterState } from "@tanstack/react-router";
 import { useQuery } from "@tanstack/react-query";
 import {
   Bell,
@@ -7,16 +7,19 @@ import {
   Clapperboard,
   Compass,
   Home,
+  Menu,
   MessageCircle,
   Plus,
+  Search,
   Settings,
   Sparkles,
   Store,
   Users,
 } from "lucide-react";
-import type { ReactNode } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import { Mark, Wordmark } from "@/components/brand";
 import { CreateSheet } from "@/components/create-sheet";
+import { MenuSheet } from "@/components/menu-sheet";
 import { UserButton } from "@/lib/auth/gates";
 import { useCreate } from "@/lib/social/create-store";
 import { getBadges, getMe } from "@/lib/social/server";
@@ -36,9 +39,25 @@ const NAV = [
 
 export function Shell({ children }: { children: ReactNode }) {
   const path = useRouterState({ select: (state) => state.location.pathname });
+  const navigate = useNavigate();
   const openCreate = useCreate((state) => state.openCreate);
   const me = useQuery({ queryKey: ["me"], queryFn: () => getMe() });
   const badges = useQuery({ queryKey: ["badges"], queryFn: () => getBadges(), refetchInterval: 20000 });
+  const [menuOpen, setMenuOpen] = useState(false);
+
+  useEffect(() => {
+    setMenuOpen(false);
+  }, [path]);
+
+  function openSearch() {
+    const field = document.getElementById("grove-search");
+    if (field instanceof HTMLInputElement) {
+      field.focus();
+      field.scrollIntoView({ block: "center" });
+      return;
+    }
+    void navigate({ to: "/explore", search: { q: "", focus: "1" } });
+  }
 
   return (
     <div className="min-h-dvh">
@@ -88,11 +107,16 @@ export function Shell({ children }: { children: ReactNode }) {
             <Wordmark className="text-xl" />
           </Link>
           <div className="flex items-center gap-1">
-            <Link to="/explore" search={{ q: "" }} aria-label="Explore" className="btn-quiet"><Compass className="size-5" /></Link>
+            <button type="button" aria-label="Search" className="btn-quiet" onClick={openSearch}>
+              <Search className="size-5" />
+            </button>
             <Link to="/notifications" aria-label="Notices" className="btn-quiet relative">
               <Bell className="size-5" />
               {(badges.data?.notifications ?? 0) > 0 ? <span className="absolute top-1 right-1 h-2 w-2 rounded-full bg-clay" /> : null}
             </Link>
+            <button type="button" aria-label="Menu" className="btn-quiet" onClick={() => setMenuOpen(true)}>
+              <Menu className="size-5" />
+            </button>
           </div>
         </header>
         <div className="pb-24 md:pb-8">{children}</div>
@@ -108,6 +132,7 @@ export function Shell({ children }: { children: ReactNode }) {
         <Tab to="/messages" label="Messages" icon={MessageCircle} active={path.startsWith("/messages")} dot={(badges.data?.messages ?? 0) > 0} />
       </nav>
       <CreateSheet />
+      <MenuSheet open={menuOpen} onClose={() => setMenuOpen(false)} />
     </div>
   );
 }

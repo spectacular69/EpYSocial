@@ -1,7 +1,7 @@
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Bookmark, Clapperboard, Users } from "lucide-react";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { toast } from "sonner";
 import { Avatar, messageOf } from "@/components/brand";
 import { fileToImageData } from "@/lib/social/media";
@@ -28,6 +28,9 @@ function ProfilePage() {
     queryFn: () => listRelations({ data: { username, kind: peopleKind } }),
     enabled: tab === "people" && Boolean(profile.data),
   });
+  useEffect(() => {
+    if (profile.data?.isMe && window.location.hash === "#edit") setEditing(true);
+  }, [profile.data?.isMe]);
   const follow = useMutation({
     mutationFn: () => setFollow({ data: { userId: profile.data?.userId ?? "", on: !profile.data?.isFollowing } }),
     onSuccess: refresh,

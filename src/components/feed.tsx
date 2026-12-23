@@ -39,7 +39,7 @@ export function RichText({ text }: { text: string }) {
         }
         if (part.startsWith("#") && part.length > 1) {
           return (
-            <Link key={index} to="/explore" search={{ q: part }} className="font-semibold text-clay">
+            <Link key={index} to="/explore" search={{ q: part, focus: "" }} className="font-semibold text-clay">
               {part}
             </Link>
           );
