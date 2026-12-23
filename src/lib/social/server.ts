@@ -73,17 +73,46 @@ async function db() {
   return getSql();
 }
 
+function safeHttps(value: string | null | undefined) {
+  return value && value.startsWith("https://") ? value : null;
+}
+
+function importedName(name: string, email: string) {
+  const trimmed = name.trim();
+  if (trimmed && trimmed.toLowerCase() !== email.trim().toLowerCase()) return trimmed.slice(0, 60);
+  const local = email.split("@")[0]?.trim() ?? "";
+  return local.slice(0, 60);
+}
+
 async function ensureProfile(sql: Sql, userId: string) {
-  const existing = await sql<{ user_id: string }>`
-    select user_id from profiles where user_id = ${userId}
+  const existing = await sql<{ user_id: string; display_name: string; username: string; avatar_url: string | null }>`
+    select user_id, display_name, username, avatar_url from profiles where user_id = ${userId}
   `;
-  if (existing.length) return;
   const users = await sql<{ name: string; email: string; image: string | null }>`
     select name, email, image from "user" where id = ${userId}
   `;
   const user = users[0];
   if (!user) fail("Account not found.");
-  let base = (user.name || user.email.split("@")[0] || "member")
+  const display = importedName(user.name || "", user.email);
+  const image = safeHttps(user.image);
+  if (existing.length) {
+    const row = existing[0];
+    const local = user.email.split("@")[0]?.trim().toLowerCase() ?? "";
+    const current = row.display_name.trim().toLowerCase();
+    const automatic = current === row.username.trim().toLowerCase() || current === local;
+    const nextName = automatic && display && display !== row.display_name ? display : null;
+    const nextImage = !row.avatar_url && image ? image : null;
+    if (nextName || nextImage) {
+      await sql`
+        update profiles
+        set display_name = ${nextName ?? row.display_name},
+            avatar_url = ${nextImage ?? row.avatar_url}
+        where user_id = ${userId}
+      `;
+    }
+    return;
+  }
+  let base = (display || "member")
     .toLowerCase()
     .replace(/[^a-z0-9]/g, "")
     .slice(0, 16);
@@ -93,7 +122,7 @@ async function ensureProfile(sql: Sql, userId: string) {
     try {
       await sql`
         insert into profiles (user_id, username, display_name, avatar_url)
-        values (${userId}, ${username}, ${user.name || username}, ${user.image})
+        values (${userId}, ${username}, ${display || username}, ${image})
       `;
       return;
     } catch (error) {

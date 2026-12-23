@@ -121,6 +121,9 @@ function ProfilePage() {
             <Badge kind={person.badge} />
           </h1>
           <p className="text-sm text-muted">@{person.username}</p>
+          {person.isMe && person.email && person.displayName.trim().toLowerCase() === person.email.split("@")[0]?.trim().toLowerCase() ? (
+            <p className="mt-2 text-xs text-gold">Your provider didn't share a full name. Add the name you want under Edit Profile.</p>
+          ) : null}
           {person.badge === "founder" ? <p className="text-xs font-semibold text-gold">Official founder</p> : null}
           <p className="mt-1 text-xs text-muted">Joined {joinedOn(person.createdAt)}</p>
           {person.bio ? <p className="mx-auto mt-3 max-w-[38ch] text-xs leading-relaxed whitespace-pre-wrap">{person.bio}</p> : person.isMe ? <a href="#profile-edit" className="mx-auto mt-3 block max-w-[38ch] text-xs text-muted">Add a bio</a> : null}

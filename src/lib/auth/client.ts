@@ -101,7 +101,7 @@ export async function signIn(
   opts: { callbackURL?: string; errorCallbackURL?: string } = {},
 ): Promise<void> {
   const callbackURL = opts.callbackURL ?? "/";
-  const errorCallbackURL = opts.errorCallbackURL ?? "/";
+  const errorCallbackURL = opts.errorCallbackURL ?? "/login";
 
   // Open the popup SYNCHRONOUSLY on the user gesture — before any await
   // (including signOut). Awaiting first drops user-gesture privilege in some
@@ -150,6 +150,28 @@ export async function signIn(
   });
   if (error) throw new Error(error.message ?? "Sign-in failed");
   if (data?.url) window.location.href = data.url;
+}
+
+/** Connect Google or X to the grove the visitor is already signed into. */
+export async function linkProvider(providerId: string): Promise<void> {
+  const headers = new Headers({ "content-type": "application/json" });
+  const token = getBearerToken();
+  if (token) headers.set("Authorization", `Bearer ${token}`);
+  const response = await fetch("/api/auth/oauth2/link", {
+    method: "POST",
+    credentials: "include",
+    headers,
+    body: JSON.stringify({
+      providerId,
+      callbackURL: "/",
+      errorCallbackURL: "/login",
+    }),
+  });
+  const payload = (await response.json().catch(() => null)) as { url?: string; message?: string } | null;
+  if (!response.ok || !payload?.url) {
+    throw new Error(payload?.message || "Could not connect that account.");
+  }
+  window.location.href = payload.url;
 }
 
 /**

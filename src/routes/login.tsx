@@ -1,18 +1,44 @@
 import { createFileRoute, Navigate } from "@tanstack/react-router";
 import { Eye, EyeOff } from "lucide-react";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { authClient, GROK_PROVIDERS, signIn } from "@/lib/auth/client";
 import { useCurrentUserState } from "@/lib/auth/use-current-user";
 import { Mark, Splash, welcomeTall, welcomeWide, Wordmark } from "@/components/brand";
 
 export const Route = createFileRoute("/login")({ component: LoginPage });
 
-type EmailResult = { error: { message?: string } | null };
+type EmailResult = { error: { message?: string; code?: string } | null };
 
 const emailAuth = authClient as unknown as {
   signUp: { email: (input: { email: string; password: string; name: string }) => Promise<EmailResult> };
   signIn: { email: (input: { email: string; password: string }) => Promise<EmailResult> };
 };
+
+function friendlyAuthError(error: { message?: string; code?: string } | null | undefined) {
+  const blob = `${error?.code ?? ""} ${error?.message ?? ""}`;
+  if (/already exists|USER_ALREADY/i.test(blob)) return "An account with that email already exists. Sign in instead.";
+  if (/INVALID_EMAIL_OR_PASSWORD|invalid email or password/i.test(blob)) return "That email or password isn't right.";
+  if (/PASSWORD_TOO_SHORT|too short|too_short/i.test(blob)) return "Use at least 8 characters.";
+  if (/invalid origin/i.test(blob)) return "This address isn't allowed to sign in. Open £pY Social from its home screen icon and try again.";
+  if (/account.?not.?linked/i.test(blob)) return "That email already has a grove. Sign in with your password, then connect Google or X from the menu.";
+  return error?.message || "That didn't work. Check the details and try again.";
+}
+
+function oauthErrorMessage(code: string) {
+  const known: Record<string, string> = {
+    account_not_linked: "That email already has a grove. Sign in with your password, then connect Google or X from the menu.",
+    access_denied: "Sign-in was cancelled.",
+    email_is_missing: "That account didn't share an email address, so a grove couldn't be opened.",
+    name_is_missing: "That account didn't share a name. Create your grove with email, then add the name yourself.",
+    email_doesnt_match: "That provider uses a different email than this grove, so it wasn't connected.",
+    "email_doesn't_match": "That provider uses a different email than this grove, so it wasn't connected.",
+    oauth_code_verification_failed: "Google or X could not finish signing in on this website. Email and password still work.",
+    signup_disabled: "New groves can't be opened with that provider right now.",
+    unable_to_link_account: "Those accounts couldn't be connected.",
+    user_info_is_missing: "The provider didn't return an account. Try again, or use email.",
+  };
+  return known[code] || "Sign-in didn't finish. Try again, or use email and password.";
+}
 
 function LoginPage() {
   const { user, isPending } = useCurrentUserState();
@@ -25,12 +51,25 @@ function LoginPage() {
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
 
+  useEffect(() => {
+    const code = new URLSearchParams(window.location.search).get("error");
+    if (code) setError(oauthErrorMessage(code));
+  }, []);
+
   if (isPending) return <Splash />;
   if (user) return <Navigate to="/" />;
 
   async function submit(event: React.FormEvent) {
     event.preventDefault();
     setError("");
+    if (mode === "up" && name.trim().length < 1) {
+      setError("Add the name people should see.");
+      return;
+    }
+    if (password.length < 8) {
+      setError("Use at least 8 characters.");
+      return;
+    }
     if (mode === "up" && password !== confirm) {
       setError("Those passwords don't match.");
       return;
@@ -38,17 +77,28 @@ function LoginPage() {
     setBusy(true);
     try {
       const result = mode === "up"
-        ? await emailAuth.signUp.email({ email, password, name: name || email.split("@")[0] || "Member" })
-        : await emailAuth.signIn.email({ email, password });
+        ? await emailAuth.signUp.email({ email: email.trim(), password, name: name.trim() })
+        : await emailAuth.signIn.email({ email: email.trim(), password });
       if (result.error) {
-        setError(result.error.message || "That didn't work. Check the details and try again.");
+        setError(friendlyAuthError(result.error));
         return;
       }
       window.location.assign("/");
     } catch (err) {
-      setError(err instanceof Error ? err.message : "That didn't work.");
+      setError(err instanceof Error ? friendlyAuthError({ message: err.message }) : "That didn't work.");
     } finally {
       setBusy(false);
+    }
+  }
+
+  async function social(providerId: string) {
+    setError("");
+    setBusy(true);
+    try {
+      await signIn(providerId, { callbackURL: "/", errorCallbackURL: "/login" });
+    } catch (err) {
+      setBusy(false);
+      setError(err instanceof Error ? err.message : "That sign-in didn't finish.");
     }
   }
 
@@ -96,7 +146,7 @@ function LoginPage() {
             </button>
           </div>
 
-          <form className="mt-5 space-y-3" onSubmit={submit}>
+          <form className="mt-5 space-y-3" onSubmit={submit} noValidate>
             {mode === "up" ? (
               <label className="block text-sm font-semibold">
                 Name
@@ -162,9 +212,10 @@ function LoginPage() {
                 key={provider.providerId}
                 type="button"
                 className="btn btn-ghost w-full"
-                onClick={() => void signIn(provider.providerId, { callbackURL: "/" })}
+                disabled={busy}
+                onClick={() => void social(provider.providerId)}
               >
-                {provider.label}
+                Continue with {provider.label}
               </button>
             ))}
           </div>

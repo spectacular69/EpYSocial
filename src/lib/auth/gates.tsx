@@ -92,6 +92,7 @@ export function UserButton() {
   // Sign-out can take a moment (and can fail when deployed), so the control
   // shows it is working and cannot be fired twice.
   const [signingOut, setSigningOut] = useState(false);
+  const [signOutError, setSignOutError] = useState("");
   const gateSession = useSyncExternalStore(
     subscribeToNothing,
     hasGateSessionMarker,
@@ -119,14 +120,18 @@ export function UserButton() {
           disabled={signingOut}
           onClick={() => {
             setSigningOut(true);
-            // Success navigates away; on failure re-enable so it can be retried.
-            void signOut().catch(() => setSigningOut(false));
+            setSignOutError("");
+            void signOut().catch((error) => {
+              setSigningOut(false);
+              setSignOutError(error instanceof Error ? error.message : "You are still signed in. Try again.");
+            });
           }}
           className="cursor-pointer text-sm underline-offset-4 opacity-70 hover:underline disabled:cursor-wait disabled:no-underline"
         >
           {signingOut ? "Signing out…" : "Sign out"}
         </button>
       )}
+      {signOutError ? <p className="text-xs text-danger">{signOutError}</p> : null}
     </div>
   );
 }

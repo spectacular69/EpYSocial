@@ -70,6 +70,32 @@ const env = (key: string): string | undefined => {
   return value ? value : undefined;
 };
 
+function textField(value: unknown) {
+  return typeof value === "string" ? value.trim() : "";
+}
+
+/** Name and https picture from a broker userinfo/id-token payload. No invented names. */
+function brokerProfile(profile: Record<string, unknown>) {
+  const email = textField(profile.email);
+  const combined = [textField(profile.given_name), textField(profile.family_name)].filter(Boolean).join(" ");
+  const name =
+    textField(profile.name) ||
+    combined ||
+    textField(profile.preferred_username) ||
+    textField(profile.nickname) ||
+    (email.includes("@") ? email.split("@")[0] : "");
+  const imageCandidate =
+    textField(profile.picture) ||
+    textField(profile.image) ||
+    textField(profile.avatar_url) ||
+    textField(profile.profile_image_url);
+  const image = imageCandidate.startsWith("https://") ? imageCandidate : "";
+  const mapped: { name?: string; image?: string } = {};
+  if (name) mapped.name = name;
+  if (image) mapped.image = image;
+  return mapped;
+}
+
 // Explicit off-switch. The deployer sets `VITE_AUTH_ENABLED=true` when it
 // provisions auth; set it to "false" to force auth off everywhere (dev user).
 const authDisabled = env("VITE_AUTH_ENABLED") === "false";
@@ -168,12 +194,11 @@ const grokOAuthPlugin = authConfigured
         tokenUrl: grokTokenUrl,
         userInfoUrl: grokUserInfoUrl,
         scopes: ["openid", "profile", "email"],
-        // `prompt: "login"` forces the broker to re-authenticate against the
-        // upstream on every sign-in instead of silently reusing an existing
-        // broker session. Combined with the broker sending Google
-        // `prompt=select_account`, the user always gets the account chooser
-        // and can pick (or switch) which account to sign in with.
         authorizationUrlParams: { idp, prompt: "login" },
+        // Keep the name and picture the broker actually returned. The default
+        // mapper drops `image` when the payload uses that field instead of
+        // `picture`, and it rejects the login entirely when `name` is absent.
+        mapProfileToUser: (profile) => brokerProfile(profile),
       })),
     })
   : null;
@@ -204,9 +229,11 @@ export const auth = betterAuth({
         ...GROK_PROVIDERS.map((p) => p.providerId),
         GATE_PROVIDER_ID,
       ],
-      // X's synthetic email is never "verified", so don't gate linking on the
-      // local user's email-verified state.
-      requireLocalEmailVerified: false,
+      // Email/password sign-up does not prove the address. Leaving this false
+      // would attach a victim's Google login to an unverified account someone
+      // else created at that address. Linking still works after the person is
+      // signed in and chooses Connect in the menu.
+      requireLocalEmailVerified: true,
     },
   },
 

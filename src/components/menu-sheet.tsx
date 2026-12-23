@@ -20,7 +20,7 @@ import {
 import { useEffect, useState } from "react";
 import { toast } from "sonner";
 import { Avatar, messageOf } from "@/components/brand";
-import { authClient, signOut } from "@/lib/auth/client";
+import { authClient, GROK_PROVIDERS, linkProvider, signOut } from "@/lib/auth/client";
 import { getMe, listBlocked, setBlock, updateProfile } from "@/lib/social/server";
 
 type Theme = "light" | "dark" | "system";
@@ -199,7 +199,10 @@ export function MenuSheet({ open, onClose }: { open: boolean; onClose: () => voi
                 className="menu-row text-danger"
                 onClick={() => {
                   setBusy(true);
-                  void signOut("/login").catch(() => setBusy(false));
+                  void signOut("/login").catch((error) => {
+                    setBusy(false);
+                    toast.error(error instanceof Error ? error.message : "You are still signed in. Try again.");
+                  });
                 }}
                 disabled={busy}
               >
@@ -214,6 +217,23 @@ export function MenuSheet({ open, onClose }: { open: boolean; onClose: () => voi
               <p className="text-sm text-muted">This is the account that opens the grove. It is not shown on your public profile.</p>
               <p className="font-semibold">{me.data?.email || "No email on this session"}</p>
               <p className="text-sm">@{me.data?.username}</p>
+              <div className="grid gap-2">
+                {GROK_PROVIDERS.map((provider) => (
+                  <button
+                    key={provider.providerId}
+                    type="button"
+                    className="btn btn-ghost w-full"
+                    onClick={() => {
+                      void linkProvider(provider.providerId).catch((error) => {
+                        toast.error(error instanceof Error ? error.message : "Could not connect that account.");
+                      });
+                    }}
+                  >
+                    Connect {provider.label}
+                  </button>
+                ))}
+              </div>
+              <p className="text-xs text-muted">Connecting uses the name and picture that provider shares. It does not replace a name you already chose.</p>
             </Panel>
           ) : null}
 

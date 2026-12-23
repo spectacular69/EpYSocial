@@ -130,13 +130,13 @@ export function Shell({ children }: { children: ReactNode }) {
       </div>
 
       <nav className="dock md:hidden" aria-label="Primary">
-        <Tab to="/" label="Home" icon={Home} active={path === "/"} />
-        <Tab to="/explore" label="Explore" icon={Compass} active={path.startsWith("/explore")} />
+        <Tab to="/" label="Home" icon={Home} active={path === "/"} tone="gold" />
+        <Tab to="/explore" label="Explore" icon={Compass} active={path.startsWith("/explore")} tone="moss" />
         <button type="button" className="dock-create" onClick={() => openCreate("post")} aria-label="Create">
-          <Plus className="size-5" />
+          <Plus className="size-6" />
         </button>
-        <Tab to="/ai" label="£pYAI" icon={Sparkles} active={path.startsWith("/ai")} />
-        <Tab to="/messages" label="Messages" icon={MessageCircle} active={path.startsWith("/messages")} dot={(badges.data?.messages ?? 0) > 0} />
+        <Tab to="/ai" label="£pYAI" icon={Sparkles} active={path.startsWith("/ai")} tone="gold" />
+        <Tab to="/messages" label="Messages" icon={MessageCircle} active={path.startsWith("/messages")} tone="clay" dot={(badges.data?.messages ?? 0) > 0} />
       </nav>
       <CreateSheet />
       <MenuSheet open={menuOpen} onClose={() => setMenuOpen(false)} />
@@ -151,16 +151,18 @@ function Tab({
   icon: Icon,
   active,
   dot,
+  tone,
 }: {
   to: "/" | "/explore" | "/messages" | "/ai";
   label: string;
   icon: typeof Home;
   active: boolean;
   dot?: boolean;
+  tone: "gold" | "moss" | "clay";
 }) {
   return (
-    <Link to={to} className="dock-tab" aria-label={label} data-active={active}>
-      <Icon className="size-6" strokeWidth={2.4} />
+    <Link to={to} className="dock-tab" aria-label={label} data-active={active} data-tone={tone}>
+      <Icon className="size-7" strokeWidth={2.6} />
       <span>{label === "£pYAI" ? "£pY" : label}</span>
       {dot ? <span className="dock-dot" /> : null}
     </Link>
