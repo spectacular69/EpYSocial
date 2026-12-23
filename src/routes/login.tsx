@@ -1,4 +1,5 @@
 import { createFileRoute, Navigate } from "@tanstack/react-router";
+import { Eye, EyeOff } from "lucide-react";
 import { useState } from "react";
 import { authClient, GROK_PROVIDERS, signIn } from "@/lib/auth/client";
 import { useCurrentUserState } from "@/lib/auth/use-current-user";
@@ -15,10 +16,12 @@ const emailAuth = authClient as unknown as {
 
 function LoginPage() {
   const { user, isPending } = useCurrentUserState();
-  const [mode, setMode] = useState<"in" | "up">("up");
+  const [mode, setMode] = useState<"in" | "up">("in");
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
+  const [confirm, setConfirm] = useState("");
+  const [showPassword, setShowPassword] = useState(false);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
 
@@ -28,6 +31,10 @@ function LoginPage() {
   async function submit(event: React.FormEvent) {
     event.preventDefault();
     setError("");
+    if (mode === "up" && password !== confirm) {
+      setError("Those passwords don't match.");
+      return;
+    }
     setBusy(true);
     try {
       const result = mode === "up"
@@ -46,53 +53,110 @@ function LoginPage() {
   }
 
   return (
-    <main className="grid min-h-dvh lg:grid-cols-2">
-      <section className="relative min-h-[46vh] lg:min-h-dvh">
+    <main className="relative grid min-h-dvh lg:grid-cols-[1.15fr_0.85fr]">
+      <section className="relative min-h-[34vh] lg:min-h-dvh">
         <img src={welcomeWide} alt="" className="absolute inset-0 hidden h-full w-full object-cover lg:block" />
         <img src={welcomeTall} alt="" className="absolute inset-0 h-full w-full object-cover lg:hidden" />
         <div className="scrim absolute inset-0" />
-        <div className="relative z-10 flex h-full flex-col justify-end p-6 text-on-photo sm:p-10">
-          <Mark className="h-24 w-24" />
-          <Wordmark light className="mt-2 text-4xl sm:text-5xl" />
-          <p className="mt-3 max-w-md text-lg text-on-photo">Pictures, a circle of people, and private notes. One grove. No ads.</p>
-          <p className="mt-2 max-w-sm text-on-photo/85">Art and nature, kept for the ones you choose to walk with.</p>
+        <div className="relative z-10 flex h-full flex-col justify-between p-6 text-on-photo sm:p-10">
+          <div className="flex items-center gap-3">
+            <Mark className="h-14 w-14" />
+            <Wordmark light className="text-3xl" />
+          </div>
+          <div className="max-w-md">
+            <p className="kicker text-gold">Enter</p>
+            <h1 className="mt-2 font-display text-4xl leading-tight sm:text-5xl">Your grove starts at the door.</h1>
+            <p className="mt-3 text-lg text-on-photo/90">Pictures, a circle of people, and private notes. One account. No ads.</p>
+          </div>
         </div>
       </section>
-      <section className="flex items-center bg-paper px-5 py-8 sm:px-10">
-        <div className="mx-auto w-full max-w-md">
-          <h1 className="font-display text-4xl">{mode === "up" ? "Come in." : "Welcome back."}</h1>
-          <p className="mt-2 text-muted">
-            {mode === "up" ? "Create an account that belongs only to you." : "Your grove is where you left it."}
-          </p>
-          <form className="mt-6 space-y-3" onSubmit={submit}>
+
+      <section className="flex items-center bg-paper px-5 py-8 sm:px-8">
+        <div className="grove mx-auto w-full max-w-md p-5 sm:p-7">
+          <p className="kicker">Login</p>
+          <h2 className="mt-1 font-display text-3xl">{mode === "in" ? "Welcome back." : "Create your grove."}</h2>
+          <div className="mt-4 grid grid-cols-2 gap-1 rounded-full bg-paper p-1" role="tablist" aria-label="Account">
+            <button
+              type="button"
+              role="tab"
+              aria-selected={mode === "in"}
+              className={`btn ${mode === "in" ? "btn-moss" : "btn-quiet"}`}
+              onClick={() => { setMode("in"); setError(""); }}
+            >
+              Sign in
+            </button>
+            <button
+              type="button"
+              role="tab"
+              aria-selected={mode === "up"}
+              className={`btn ${mode === "up" ? "btn-moss" : "btn-quiet"}`}
+              onClick={() => { setMode("up"); setError(""); }}
+            >
+              Create account
+            </button>
+          </div>
+
+          <form className="mt-5 space-y-3" onSubmit={submit}>
             {mode === "up" ? (
               <label className="block text-sm font-semibold">
                 Name
-                <input className="field mt-1" value={name} onChange={(event) => setName(event.target.value)} autoComplete="name" required />
+                <input className="field mt-1" value={name} onChange={(event) => setName(event.target.value)} autoComplete="name" placeholder="What should people call you?" required />
               </label>
             ) : null}
             <label className="block text-sm font-semibold">
               Email
-              <input className="field mt-1" type="email" value={email} onChange={(event) => setEmail(event.target.value)} autoComplete="email" required />
+              <input className="field mt-1" type="email" value={email} onChange={(event) => setEmail(event.target.value)} autoComplete="email" placeholder="you@example.com" required />
             </label>
             <label className="block text-sm font-semibold">
               Password
-              <input className="field mt-1" type="password" minLength={8} value={password} onChange={(event) => setPassword(event.target.value)} autoComplete={mode === "up" ? "new-password" : "current-password"} required />
+              <span className="relative mt-1 block">
+                <input
+                  className="field pr-12"
+                  type={showPassword ? "text" : "password"}
+                  minLength={8}
+                  value={password}
+                  onChange={(event) => setPassword(event.target.value)}
+                  autoComplete={mode === "up" ? "new-password" : "current-password"}
+                  placeholder={mode === "up" ? "At least 8 characters" : "Your password"}
+                  required
+                />
+                <button
+                  type="button"
+                  className="btn-quiet absolute top-1/2 right-1 -translate-y-1/2"
+                  aria-label={showPassword ? "Hide password" : "Show password"}
+                  onClick={() => setShowPassword((value) => !value)}
+                >
+                  {showPassword ? <EyeOff className="size-4" /> : <Eye className="size-4" />}
+                </button>
+              </span>
             </label>
+            {mode === "up" ? (
+              <label className="block text-sm font-semibold">
+                Confirm password
+                <input
+                  className="field mt-1"
+                  type={showPassword ? "text" : "password"}
+                  minLength={8}
+                  value={confirm}
+                  onChange={(event) => setConfirm(event.target.value)}
+                  autoComplete="new-password"
+                  placeholder="Type it once more"
+                  required
+                />
+              </label>
+            ) : null}
             {error ? <p className="text-sm text-danger" role="alert">{error}</p> : null}
             <button className="btn btn-primary w-full" type="submit" disabled={busy}>
-              {busy ? "One moment…" : mode === "up" ? "Create your grove" : "Enter"}
+              {busy ? "One moment…" : mode === "up" ? "Create your grove" : "Sign in"}
             </button>
           </form>
-          <button type="button" className="mt-3 text-sm font-semibold text-moss" onClick={() => { setMode(mode === "up" ? "in" : "up"); setError(""); }}>
-            {mode === "up" ? "I already have a grove" : "New here? Create an account"}
-          </button>
+
           <div className="my-5 flex items-center gap-3 text-sm text-muted">
             <span className="h-px flex-1 bg-line" />
-            or
+            or continue with
             <span className="h-px flex-1 bg-line" />
           </div>
-          <div className="space-y-2">
+          <div className="grid gap-2 sm:grid-cols-2">
             {GROK_PROVIDERS.map((provider) => (
               <button
                 key={provider.providerId}
@@ -100,10 +164,11 @@ function LoginPage() {
                 className="btn btn-ghost w-full"
                 onClick={() => void signIn(provider.providerId, { callbackURL: "/" })}
               >
-                Continue with {provider.label}
+                {provider.label}
               </button>
             ))}
           </div>
+          <p className="mt-4 text-center text-xs text-muted">A private account. Your pictures, your circle, your whispers.</p>
         </div>
       </section>
     </main>
